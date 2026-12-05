@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluate, evaluateTarget, damageOf, concat } from '../src/engine.js';
+import { evaluate, evaluateTarget, damageOf, concat, activeEffect, targetRaw } from '../src/engine.js';
 
 let id = 0;
 const card = (value, effect = null) => ({ id: ++id, value, effect });
@@ -111,4 +111,35 @@ test('데미지', () => {
   assert.equal(damageOf(10.7, 3), 7);
   assert.equal(damageOf(-2.5, 3), 5);
   assert.equal(damageOf(3.4, 3), 0);
+});
+
+const stack = (...entries) => ({ kind: 'num', cards: entries.map(([v, effect, mode]) => ({ card: card(v, effect), mode })) });
+
+test('특수효과 겹치기: 맨 위 카드 효과만 발동', () => {
+  // 양수지향 −4 위에 자유배치(합) 2 → 밑의 양수지향 꺼짐: −4 + 2
+  assert.equal(val(stack([-4, 'pos', 'base'], [2, 'freeSum', 'sum'])), -2);
+  // 알뜰살뜰 2 위에 반전 → 알뜰살뜰 꺼지고 −2
+  assert.equal(val(N(7), O('÷'), stack([2, 'thrifty', 'base'], [9, 'invert', 'effect'])), -3.5);
+  // 고정 위에 침식 → 고정 꺼짐
+  assert.equal(activeEffect(stack([5, 'fixed', 'base'], [1, 'erode', 'effect'])), 'erode');
+});
+
+test('자유배치 카드를 빈칸에 놓으면 평범한 숫자', () => {
+  assert.equal(val(N(6, 'invert')), 6);
+  assert.equal(activeEffect(N(6, 'invert')), null);
+  assert.equal(activeEffect(N(6, 'thrifty')), 'thrifty');
+});
+
+test('효과만 주는 자유배치는 숫자를 바꾸지 않고, 침식 누적값 반영', () => {
+  assert.equal(val(stack([8, null, 'base'], [3, 'mirror', 'effect'])), 8);
+  const eroded = stack([8, null, 'base'], [3, 'erode', 'effect']);
+  eroded.adj = -2;
+  assert.equal(val(eroded), 6);
+  assert.equal(val(N(3), stack([4, null, 'base'], [1, 'invert', 'effect'])), -1); // 3, −4 → −1
+});
+
+test('단말 오류 판정용 원래 목표값', () => {
+  assert.equal(targetRaw(7, '÷', 0), Infinity);
+  assert.equal(targetRaw(0, '÷', 7), 0);
+  assert.equal(targetRaw(0, '^', -2), Infinity);
 });

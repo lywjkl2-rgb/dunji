@@ -4,15 +4,31 @@ export const OPS = ['+', '-', '×', '÷', '^', '√'];
 
 export const EFFECTS = {
   fixed:    { name: '고정',        desc: '이 카드가 있는 칸에는 상대가 자유배치 카드를 놓을 수 없다.' },
-  freeSum:  { name: '자유배치(합)', desc: '양쪽 수식칸 어디든 놓을 수 있다. 숫자가 있는 칸이면 두 값을 더한다.' },
-  freeDiff: { name: '자유배치(차)', desc: '양쪽 수식칸 어디든 놓을 수 있다. 숫자가 있는 칸이면 (이 카드 − 기존 값)이 된다.' },
+  freeSum:  { name: '자유배치(합)', desc: '양쪽의 기호 없는 칸에 놓을 수 있다. 숫자 위에 놓으면 두 값을 더하고 그 칸의 효과를 덮어쓴다.' },
+  freeDiff: { name: '자유배치(차)', desc: '양쪽의 기호 없는 칸에 놓을 수 있다. 숫자 위에 놓으면 (이 카드 − 기존 값)이 되고 그 칸의 효과를 덮어쓴다.' },
+  erode:    { name: '자유배치(침식)', desc: '숫자 위에 놓으면 그 칸의 효과를 덮어쓴다. 이후 놓은 사람의 상대가 카드를 놓을 때마다 그 칸 숫자가 1 줄어든다.' },
+  invert:   { name: '자유배치(반전)', desc: '숫자 위에 놓으면 그 칸의 효과를 덮어쓰고, 그 칸 숫자의 부호를 뒤집는다.' },
+  mirror:   { name: '자유배치(거울)', desc: '숫자 위에 놓으면 그 칸의 효과를 덮어쓰고, 그 칸 양옆 칸의 카드를 서로 맞바꾼다.' },
+  seal:     { name: '자유배치(봉인)', desc: '숫자 위에 놓으면 그 칸의 효과를 덮어쓴다. 상대의 다음 차례 동안 그 칸 양옆 칸에는 카드를 놓을 수 없다.' },
   pos:      { name: '양수지향',    desc: '계산할 때 이 카드에 절댓값을 씌운다.' },
   neg:      { name: '음수지향',    desc: '계산할 때 이 카드를 −|값|으로 바꾼다.' },
   thrifty:  { name: '알뜰살뜰',    desc: '이 카드가 낀 나눗셈에 나머지가 생기면, 나머지의 정수 부분을 최종값에 더한다.' },
   spendy:   { name: '흥청망청',    desc: '이 카드가 낀 나눗셈에 나머지가 생기면, 나머지의 정수 부분을 최종값에서 뺀다.' },
 };
 
-export const isFree = c => c.effect === 'freeSum' || c.effect === 'freeDiff';
+// 자유배치 카드: 빈칸에 놓으면 평범한 숫자, 숫자 위에 놓아야 효과가 발동한다
+export const FREE = new Set(['freeSum', 'freeDiff', 'erode', 'invert', 'mirror', 'seal']);
+export const EFFECT_ONLY = new Set(['erode', 'invert', 'mirror', 'seal']); // 숫자는 그대로, 효과만 덮어씀
+export const isFree = c => FREE.has(c.effect);
+export const overlayMode = c => (c.effect === 'freeSum' ? 'sum' : c.effect === 'freeDiff' ? 'diff' : 'effect');
+
+// 칸에서 실제로 발동 중인 효과: 맨 위 카드의 효과만. 빈칸에 놓인 자유배치 카드는 효과 없음
+export function activeEffect(cell) {
+  if (!cell || cell.kind !== 'num' || !cell.cards.length) return null;
+  const top = cell.cards[cell.cards.length - 1];
+  if (top.mode === 'base' && isFree(top.card)) return null;
+  return top.card.effect || null;
+}
 
 export function round2(x) {
   const s = Math.sign(x);
@@ -42,14 +58,18 @@ export function cardValue(card) {
 
 // 숫자 칸의 값: 처음 놓인 카드 + 자유배치(합/차)로 덧놓인 카드들
 export function cellValue(cell) {
-  let v = null;
-  for (const { card, mode } of cell.cards) {
-    const c = cardValue(card);
-    if (v === null) v = c;
-    else if (mode === 'sum') v = v + c;
-    else v = c - v; // diff: 자유배치(차) 카드 − 기존 값
-  }
-  return v ?? 0;
+  const n = cell.cards.length;
+  let v = 0;
+  cell.cards.forEach(({ card, mode }, k) => {
+    const top = k === n - 1;
+    if (mode === 'base') v = top ? cardValue(card) : card.value; // 깔린 카드의 효과는 꺼진다
+    else if (mode === 'sum') v = v + card.value;
+    else if (mode === 'diff') v = card.value - v; // 자유배치(차) 카드 − 기존 값
+    // mode 'effect': 숫자는 그대로
+  });
+  v += cell.adj || 0; // 침식으로 줄어든 값
+  if (activeEffect(cell) === 'invert') v = -v;
+  return v;
 }
 
 // 숫자 이어붙이기: 뒤 숫자가 음수면 빼고, 아니면 자릿수를 붙인다
@@ -66,7 +86,8 @@ export function buildTokens(cells) {
     if (!cell || cell.kind === 'empty') continue;
     if (cell.kind === 'op') raw.push({ t: 'op', op: cell.op });
     else {
-      const fx = cell.cards.map(x => x.card.effect).filter(e => e === 'thrifty' || e === 'spendy');
+      const e = activeEffect(cell);
+      const fx = e === 'thrifty' || e === 'spendy' ? [e] : [];
       raw.push({ t: 'num', v: cellValue(cell), fx });
     }
   }
@@ -218,6 +239,11 @@ export function evaluateTarget(a, op, b) {
   const tokens = [{ t: 'num', v: a }, { t: 'op', op }, { t: 'num', v: b }];
   const v = clamp(parse(tokens).v);
   return Number.isFinite(v) ? round2(v) : 0; // 목표 숫자는 발산하지 않는다(0으로 처리)
+}
+
+// 목표 숫자의 원래 값(발산하면 ∞). 단말 오류 판정용
+export function targetRaw(a, op, b) {
+  return clamp(parse([{ t: 'num', v: a }, { t: 'op', op }, { t: 'num', v: b }]).v);
 }
 
 // 데미지 = |내 숫자 − 목표 숫자|의 소수점 버림
