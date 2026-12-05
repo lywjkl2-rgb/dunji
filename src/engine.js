@@ -79,42 +79,72 @@ export function concat(a, b) {
   return a < 0 || Object.is(a, -0) ? a * 10 ** d - b : a * 10 ** d + b;
 }
 
-// 칸 배열 → 계산용 토큰 (빈칸 제거, 숫자 병합, 0 강제 삽입)
-export function buildTokens(cells) {
+// 칸 배열(+괄호 위치) → 계산 재료. 괄호는 칸이 아니라 칸 사이(틈)에 놓인다.
+// brackets = { open, close }: 틈 번호(0 = 첫 칸 앞, n = 마지막 칸 뒤), open < close
+function rawItems(cells, brackets) {
   const raw = [];
-  for (const cell of cells) {
-    if (!cell || cell.kind === 'empty') continue;
+  const gap = k => {
+    if (!brackets) return;
+    if (brackets.close === k) raw.push({ t: 'paren', p: ')' });
+    if (brackets.open === k) raw.push({ t: 'paren', p: '(' });
+  };
+  cells.forEach((cell, k) => {
+    gap(k);
+    if (!cell || cell.kind === 'empty') return; // 빈칸은 지운다
     if (cell.kind === 'op') raw.push({ t: 'op', op: cell.op });
     else {
       const e = activeEffect(cell);
-      const fx = e === 'thrifty' || e === 'spendy' ? [e] : [];
-      raw.push({ t: 'num', v: cellValue(cell), fx });
+      raw.push({ t: 'num', v: cellValue(cell), fx: e === 'thrifty' || e === 'spendy' ? [e] : [] });
     }
-  }
+  });
+  gap(cells.length);
+  return raw;
+}
+
+// 한 단계(괄호 한 겹) 안에서: 숫자 이어붙이기 → 0 강제 삽입. disp는 화면 표시용 조각
+function normalize(level) {
   const merged = [];
-  for (const tk of raw) {
+  for (const tk of level) {
     const last = merged[merged.length - 1];
     if (tk.t === 'num' && last && last.t === 'num') {
       last.v = concat(last.v, tk.v);
       last.fx = [...last.fx, ...tk.fx];
+      last.disp = [...last.disp, ...tk.disp];
     } else merged.push({ ...tk });
   }
   const tokens = [];
   let zeroInserted = false;
+  const zero = () => ({ t: 'num', v: 0, fx: [], disp: [{ t: 'num', v: 0, inserted: true }] });
   for (const tk of merged) {
     const prev = tokens[tokens.length - 1];
     // 루트는 앞에 기호가 있어도(또는 맨 앞이어도) 0을 넣지 않는다
-    if (tk.t === 'op' && tk.op !== '√' && (!prev || prev.t === 'op')) {
-      tokens.push({ t: 'num', v: 0, inserted: true });
-      zeroInserted = true;
-    }
+    if (tk.t === 'op' && tk.op !== '√' && (!prev || prev.t === 'op')) { tokens.push(zero()); zeroInserted = true; }
     tokens.push(tk);
   }
-  if (tokens.length && tokens[tokens.length - 1].t === 'op') {
-    tokens.push({ t: 'num', v: 0, inserted: true });
-    zeroInserted = true;
-  }
+  if (tokens.length && tokens[tokens.length - 1].t === 'op') { tokens.push(zero()); zeroInserted = true; }
   return { tokens, zeroInserted };
+}
+
+// 괄호 안부터 계산한다. 괄호 묶음의 결과는 숫자 하나처럼 취급(옆 숫자와 붙으면 이어붙이기)
+function evalSeq(raw, meta) {
+  const level = [];
+  for (let i = 0; i < raw.length; i++) {
+    const it = raw[i];
+    if (it.t === 'paren' && it.p === '(') {
+      let depth = 1, j = i + 1;
+      for (; j < raw.length && depth; j++) depth += raw[j].t === 'paren' ? (raw[j].p === '(' ? 1 : -1) : 0;
+      const sub = evalSeq(raw.slice(i + 1, j - 1), meta);
+      i = j - 1;
+      if (sub.empty) continue; // 빈 괄호는 없는 것으로
+      level.push({ t: 'num', v: sub.v, fx: [], disp: [{ t: 'paren', p: '(' }, ...sub.disp, { t: 'paren', p: ')' }] });
+    } else if (it.t !== 'paren') {
+      level.push({ ...it, fx: it.fx || [], disp: [it.t === 'op' ? { t: 'op', op: it.op } : { t: 'num', v: it.v }] });
+    }
+  }
+  const { tokens, zeroInserted } = normalize(level);
+  if (zeroInserted) meta.zeroInserted = true;
+  if (!tokens.length) return { empty: true, v: 0, disp: [] };
+  return { v: parse(tokens, meta).v, disp: tokens.flatMap(t => t.disp) };
 }
 
 // n제곱근. 짝수 제곱근 안의 음수는 허수 → 실수부 0으로 본다
@@ -136,9 +166,10 @@ export function power(a, b) {
 const orFx = (a, b) => [...a, ...b]; // 효과는 왼쪽→오른쪽 순서로 쌓는다
 
 // 우선순위: √ > ^ (오른쪽부터) > ×÷ (왼쪽부터) > +− (왼쪽부터)
-function parse(tokens) {
+const newMeta = () => ({ negPower: false, adj: 0, remainders: [], divByZero: false, zeroInserted: false });
+
+function parse(tokens, meta = newMeta()) {
   let i = 0;
-  const meta = { negPower: false, adj: 0, remainders: [], divByZero: false };
   const peek = () => tokens[i];
   const isOp = (o) => peek() && peek().t === 'op' && peek().op === o;
 
@@ -225,16 +256,14 @@ function parse(tokens) {
   return { v, meta };
 }
 
-export function evaluate(cells) {
-  const { tokens, zeroInserted } = buildTokens(cells);
-  if (!tokens.length) return { value: 0, diverged: false, tokens, zeroInserted: false, negPower: false, adj: 0, remainders: [], divByZero: false };
-  const { v, meta } = parse(tokens);
-  const total = clamp(v + meta.adj);
+export function evaluate(cells, brackets = null) {
+  const meta = newMeta();
+  const res = evalSeq(rawItems(cells, brackets), meta);
+  const total = clamp(res.v + meta.adj);
   const value = Number.isFinite(total) ? round2(total) : total;
-  return { value, diverged: !Number.isFinite(value), tokens, zeroInserted, negPower: meta.negPower, adj: meta.adj, remainders: meta.remainders, divByZero: meta.divByZero };
+  return { value, diverged: !Number.isFinite(value), tokens: res.disp, zeroInserted: meta.zeroInserted, negPower: meta.negPower, adj: meta.adj, remainders: meta.remainders, divByZero: meta.divByZero };
 }
 
-// 목표 숫자: 단말 숫자 두 개와 부호 하나
 export function evaluateTarget(a, op, b) {
   const tokens = [{ t: 'num', v: a }, { t: 'op', op }, { t: 'num', v: b }];
   const v = clamp(parse(tokens).v);
@@ -253,5 +282,5 @@ export function damageOf(mine, target) {
 }
 
 export function tokensToString(tokens) {
-  return tokens.map(t => (t.t === 'op' ? opLabel(t.op) : t.inserted ? '[0]' : fmtNum(t.v))).join(' ');
+  return tokens.map(t => (t.t === 'paren' ? t.p : t.t === 'op' ? opLabel(t.op) : t.inserted ? '[0]' : fmtNum(t.v))).join(' ');
 }

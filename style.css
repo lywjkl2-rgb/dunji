@@ -57,6 +57,8 @@ button:disabled{cursor:not-allowed;opacity:.45}
 .cells.enemy .cell.num{border-color:var(--foe)}.cells.enemy .cell.op{background:var(--foe);border-color:var(--foe)}
 .cell.sab{box-shadow:0 0 0 3px var(--fx)}
 .cell.fixed::after{content:"";position:absolute;right:3px;top:3px;width:9px;height:9px;border-radius:2px;background:var(--fx)}
+.paren{align-self:center;font:34px/1 "Do Hyeon",sans-serif;color:var(--fx);margin:0 -2px}
+.expr .p{color:var(--fx);font-weight:700}
 .cell.sealed{background:repeating-linear-gradient(45deg,transparent 0 6px,color-mix(in srgb,var(--fx) 35%,transparent) 6px 9px)}
 .target.err{--lcdink:#ff8a75}
 .cell.fog{background:var(--line);color:var(--muted);border-style:solid}

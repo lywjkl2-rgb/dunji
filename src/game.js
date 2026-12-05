@@ -24,17 +24,18 @@ const BOSSES = {
   taxman: { name: '세금징수인', desc: '당신 숫자의 일의 자리를 떼어 가 자기 숫자에 더한다.' },
   punisher: { name: '징벌자', desc: '당신 수식에 0이 강제로 들어가면 받는 데미지가 2배.' },
   heron: { name: '헤론', desc: '당신 수식의 제곱에 음수가 들어 있으면 받는 데미지가 2배.' },
-  fortress: { name: '성채지기', desc: '보스 수식칸 중 3칸이 고정 칸이라 자유배치 카드를 놓을 수 없다.' },
+  fortress: { name: '성채지기', desc: '보스 수식칸 중 3칸이 고정 칸이 되어 어떤 자유배치 효과도 받지 않는다.' },
   reverser: { name: '역행자', desc: '계산 직전에 양쪽 수식을 좌우로 뒤집는다.' },
   inflation: { name: '인플레이션', desc: '후공이 카드를 놓을 때마다 목표 숫자가 1씩 커진다.' },
   fog: { name: '안개', desc: '보스의 수식칸이 계산 전까지 보이지 않는다.' },
   prime: { name: '소수 수집가', desc: '당신은 절댓값이 2·3·5·7인 숫자 카드만 낼 수 있다(그런 카드가 없으면 해제).' },
   teacher: { name: '수학 선생', desc: '당신의 최종 숫자가 정수가 아니면 무조건 패배한다.' },
-  timekeeper: { name: '시간관리인', desc: '세 번째 턴이 끝나면 양쪽 수식칸의 모든 숫자 카드가 고정된다.' },
+  timekeeper: { name: '시간관리인', desc: '세 번째 턴이 끝나면 양쪽 수식칸에 놓인 모든 숫자 카드에 고정 효과가 붙는다.' },
   downfall: { name: '몰락', desc: '계산 때 양쪽 수식에서 절댓값이 가장 큰 숫자 카드 한 장(같으면 가장 왼쪽)이 0이 된다.' },
   equalizer: { name: '평등주의자', desc: '계산 직전, 양쪽 수식의 숫자 카드 값이 각자의 평균값으로 바뀐다.' },
   alchemist: { name: '연금술사', desc: '계산 직전, 양쪽 수식에서 가장 큰 숫자와 가장 작은 숫자의 자리를 바꾼다(각각 하나뿐일 때만).' },
   creditor: { name: '채권자', desc: '당신이 직전에 놓은 것과 같은 기호를 연달아 놓을 때마다 즉시 체력 1을 잃는다.' },
+  ruler: { name: '규칙 준수', desc: '각자 세 번째 카드를 놓은 뒤, 그 사람의 수식칸 사이나 양끝 중 임의의 두 곳에 괄호가 생긴다. 괄호 안부터 계산한다.' },
   jester: { name: '광대', desc: '전투 시작 시 당신의 숫자 카드 3장에 무작위 효과를 이번 전투 동안 덮어씌운다.' },
 };
 const DECK_MAX = 25;
@@ -103,7 +104,7 @@ function startBattle() {
     userCells: emptyCells(n), enemyCells: emptyCells(n + S.enemyCellBonus),
     fortress: new Set(), userUsed: new Set(), enemyUsed: new Set(),
     hand: S.deck.map(c => ({ ...c })), // 전투용 사본 (광대 효과 등은 이번 전투에만)
-    seals: [], lastUser: null, creditorPaid: 0,
+    seals: [], lastUser: null, creditorPaid: 0, brackets: { user: null, enemy: null },
     placements: { user: 0, enemy: 0 }, acts: { user: 0, enemy: 0 }, passStreak: 0, sel: null, log: [], result: null, thinking: false,
   };
   if (enemy.boss === 'fortress') shuffle(range(0, B.enemyCells.length - 1)).slice(0, 3).forEach(i => B.fortress.add(i));
@@ -119,11 +120,11 @@ function opsOf(actor) {
   return S.symbols;
 }
 
-function blockedFor(actor, side, i) {
-  if (side === actor) return false;
-  const cell = cellsOf(side)[i];
-  if (cell.locked) return true;
-  if (activeEffect(cell) === 'fixed') return true;
+// 고정 칸: 어떤 자유배치 카드의 효과도 받지 않는다(덮어쓰기·숫자 변경·반전·거울 이동 모두 불가)
+function fixedCell(side, i, arr = cellsOf(side)) {
+  const cell = arr[i];
+  if (!cell) return false;
+  if (cell.locked || activeEffect(cell) === 'fixed') return true;
   return side === 'enemy' && B.fortress.has(i);
 }
 
@@ -140,8 +141,9 @@ function legalMoves(actor, dedupe = false) {
   if (dedupe) { const seen = new Set(); cards = cards.filter(c => { const k = c.value + '|' + c.effect; if (seen.has(k)) return false; seen.add(k); return true; }); }
   const moves = [];
   for (const c of cards) {
-    mine.forEach((cell, i) => { if (cell.kind === 'empty' || (isFree(c) && cell.kind === 'num')) moves.push({ type: 'num', card: c, side: actor, idx: i }); });
-    if (isFree(c)) theirs.forEach((cell, i) => { if (cell.kind !== 'op' && !blockedFor(actor, other(actor), i)) moves.push({ type: 'num', card: c, side: other(actor), idx: i }); });
+    if (!isFree(c)) { mine.forEach((cell, i) => { if (cell.kind === 'empty') moves.push({ type: 'num', card: c, side: actor, idx: i }); }); continue; }
+    // 자유배치: 양쪽의 기호 없는 칸 어디든, 고정 칸만 빼고
+    for (const side of [actor, other(actor)]) cellsOf(side).forEach((cell, i) => { if (cell.kind !== 'op' && !fixedCell(side, i)) moves.push({ type: 'num', card: c, side, idx: i }); });
   }
   for (const op of opsOf(actor)) mine.forEach((cell, i) => { if (cell.kind === 'empty') moves.push({ type: 'op', op, side: actor, idx: i }); });
   return moves.filter(m => !sealed(actor, m.side, m.idx));
@@ -157,7 +159,8 @@ function applyMove(u, e, m, actor) {
   const copy = [...arr];
   copy[m.idx] = nc;
   // 거울: 숫자 위에 놓이면 양옆 칸의 카드를 맞바꾼다
-  if (m.type === 'num' && cell.kind === 'num' && m.card.effect === 'mirror' && m.idx > 0 && m.idx < copy.length - 1) {
+  if (m.type === 'num' && cell.kind === 'num' && m.card.effect === 'mirror' && m.idx > 0 && m.idx < copy.length - 1
+      && !fixedCell(m.side, m.idx - 1, arr) && !fixedCell(m.side, m.idx + 1, arr)) { // 옆에 고정 카드가 있으면 아무 일도 없다
     [copy[m.idx - 1], copy[m.idx + 1]] = [copy[m.idx + 1], copy[m.idx - 1]];
   }
   return m.side === 'user' ? { u: copy, e } : { u, e: copy };
@@ -177,14 +180,24 @@ function doMove(actor, m) {
   const placed = cellsOf(m.side)[m.idx];
   const overlay = m.type === 'num' && placed.cards.length > 1;
   addLog(`${who}: ${what}${where}${overlay && m.card.effect ? ` — ${EFFECTS[m.card.effect].name} 발동` : ''}`);
+  if (overlay && m.card.effect === 'mirror' && (m.idx === 0 || m.idx === cellsOf(m.side).length - 1 || fixedCell(m.side, m.idx - 1) || fixedCell(m.side, m.idx + 1))) {
+    addLog('거울: 옆 칸이 고정이거나 끝 칸이라 아무 일도 일어나지 않았습니다.');
+  }
+  // 규칙 준수: 각자 세 번째 카드를 놓은 직후 자기 수식칸 사이·양끝 두 곳에 괄호
+  if (bossIs('ruler') && B.placements[actor] === 3 && !B.brackets[actor]) {
+    const n = cellsOf(actor).length;
+    const [open, close] = shuffle(range(0, n)).slice(0, 2).sort((x, y) => x - y);
+    B.brackets[actor] = { open, close };
+    addLog(`규칙 준수: ${actor === 'user' ? '내' : '적'} 수식에 괄호가 생겼습니다.`);
+  }
   if (overlay && m.card.effect === 'seal') {
     B.seals.push({ side: m.side, idxs: [m.idx - 1, m.idx + 1], against: other(actor), until: B.acts[other(actor)] + 1 });
   }
   // 침식: 침식을 놓은 사람의 상대가 카드를 놓을 때마다 그 칸 숫자 −1
-  for (const side of ['user', 'enemy']) {
+  if (m.type === 'num') for (const side of ['user', 'enemy']) {
     const arr = cellsOf(side);
     arr.forEach((c, i) => {
-      if (activeEffect(c) === 'erode' && c.cards[c.cards.length - 1].by !== actor) {
+      if (activeEffect(c) === 'erode' && c.cards[c.cards.length - 1].by !== actor && !(side === m.side && i === m.idx)) {
         arr[i] = { ...c, adj: (c.adj || 0) - 1 };
         addLog(`침식: ${side === 'user' ? '내' : '적'} ${i + 1}번 칸 −1`);
       }
@@ -243,8 +256,8 @@ function scheduleEnemy() {
 // 적 AI: 자기 수식이 목표에 가까워지는 수(두 수 앞까지)를 고르고, 내 수식은 멀어지게 방해한다
 function aiChoose() {
   const T = B.target;
-  const dist = cells => Math.min(1e12, Math.abs(evaluate(cells).value - T));
-  const curE = dist(B.enemyCells), curU = dist(B.userCells);
+  const dist = (cells, side = 'enemy') => Math.min(1e12, Math.abs(evaluate(cells, B.brackets[side]).value - T));
+  const curE = dist(B.enemyCells), curU = dist(B.userCells, 'user');
   const passScore = curE - 0.4 * curU;
   const moves = legalMoves('enemy', true);
   const hand = handOf('enemy');
@@ -252,7 +265,7 @@ function aiChoose() {
   for (const m of moves) {
     const { u, e } = applyMove(B.userCells, B.enemyCells, m, 'enemy');
     const eD = m.side === 'enemy' ? dist(e) : curE;
-    const uD = m.side === 'user' ? dist(u) : curU;
+    const uD = m.side === 'user' ? dist(u, 'user') : curU;
     let la = eD;
     const empties = e.map((c, i) => (c.kind === 'empty' ? i : -1)).filter(i => i >= 0);
     if (empties.length) {
@@ -307,8 +320,8 @@ function endPlacement() {
   B.phase = 'result';
   B.turn = null;
   const notes = [];
-  const u = evaluate(bossTransform(B.userCells, notes, '나'));
-  const e = evaluate(bossTransform(B.enemyCells, notes, B.enemy.name));
+  const u = evaluate(bossTransform(B.userCells, notes, '나'), B.brackets.user);
+  const e = evaluate(bossTransform(B.enemyCells, notes, B.enemy.name), B.brackets.enemy);
   let uv = u.value, ev = e.value;
   if (bossIs('taxman') && Number.isFinite(uv)) {
     const d = Math.floor(Math.abs(uv)) % 10;
@@ -469,9 +482,17 @@ function cellHtml(cell, side, i) {
   return `<button class="${cls} ${ok ? 'ok' : ''}" data-act="cell" data-side="${side}" data-i="${i}" aria-label="${side === 'user' ? '내' : '적'} ${i + 1}번 칸">${inner}</button>`;
 }
 
+// 괄호는 칸이 아니라 칸 사이 틈에 그린다
+function cellsRow(side) {
+  const br = B.brackets[side];
+  const cells = cellsOf(side);
+  const gap = k => (br && br.close === k ? '<span class="paren" aria-label="닫는 괄호">)</span>' : '') + (br && br.open === k ? '<span class="paren" aria-label="여는 괄호">(</span>' : '');
+  return cells.map((c, i) => gap(i) + cellHtml(c, side, i)).join('') + gap(cells.length);
+}
+
 function exprLine(tokens) {
   if (!tokens.length) return '<span class="muted">(빈 수식 = 0)</span>';
-  return tokens.map(t => (t.t === 'op' ? `<span class="o">${opLabel(t.op)}</span>` : t.inserted ? '<span class="z">0</span>' : `<span>${fmtNum(t.v)}</span>`)).join(' ');
+  return tokens.map(t => (t.t === 'paren' ? `<span class="p">${t.p}</span>` : t.t === 'op' ? `<span class="o">${opLabel(t.op)}</span>` : t.inserted ? '<span class="z">0</span>' : `<span>${fmtNum(t.v)}</span>`)).join(' ');
 }
 
 function renderBattle() {
@@ -495,7 +516,7 @@ function renderBattle() {
     top = `<div class="target"><span>목표 숫자</span><strong>${fmtNum(B.target)}</strong><em>${B.targetExpr}</em></div>`;
   }
 
-  const uPrev = evaluate(B.userCells), ePrev = evaluate(B.enemyCells);
+  const uPrev = evaluate(B.userCells, B.brackets.user), ePrev = evaluate(B.enemyCells, B.brackets.enemy);
   const showE = !(bossIs('fog') && B.phase !== 'result');
   const yourTurn = B.phase === 'place' && B.turn === 'user';
   const thiefLock = bossIs('thief') && B.phase === 'place' && opsOf('user').length === 0;
@@ -537,9 +558,9 @@ function renderBattle() {
       ${en.boss ? `<div class="bossdesc">${esc(BOSSES[en.boss].desc)}</div>` : ''}</div></div>
     ${top}
     <div class="rowlabel"><span>적 수식</span>${showE && B.phase === 'place' ? `<span class="muted">현재 ${fmtNum(ePrev.value)}</span>` : ''}</div>
-    <div class="cells enemy">${B.enemyCells.map((c, i) => cellHtml(c, 'enemy', i)).join('')}</div>
+    <div class="cells enemy">${cellsRow('enemy')}</div>
     <div class="rowlabel"><span>내 수식</span>${B.phase === 'place' ? `<span class="muted">현재 ${fmtNum(uPrev.value)}${uPrev.zeroInserted ? ' · 0 삽입 주의' : ''}</span>` : ''}</div>
-    <div class="cells mine">${B.userCells.map((c, i) => cellHtml(c, 'user', i)).join('')}</div>
+    <div class="cells mine">${cellsRow('user')}</div>
     ${B.log.length ? `<ul class="log">${B.log.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
   </section>
   ${bottom}`;

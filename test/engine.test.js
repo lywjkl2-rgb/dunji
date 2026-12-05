@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluate, evaluateTarget, damageOf, concat, activeEffect, targetRaw } from '../src/engine.js';
+import { evaluate, evaluateTarget, damageOf, concat, activeEffect, targetRaw, tokensToString } from '../src/engine.js';
 
 let id = 0;
 const card = (value, effect = null) => ({ id: ++id, value, effect });
@@ -142,4 +142,22 @@ test('단말 오류 판정용 원래 목표값', () => {
   assert.equal(targetRaw(7, '÷', 0), Infinity);
   assert.equal(targetRaw(0, '÷', 7), 0);
   assert.equal(targetRaw(0, '^', -2), Infinity);
+});
+
+test('괄호(규칙 준수): 칸 사이에 놓이고 안쪽부터 계산', () => {
+  // 2 + 3 × 4 에서 (2 + 3) → 틈 0 과 틈 3
+  assert.equal(evaluate([N(2), O('+'), N(3), O('×'), N(4)], { open: 0, close: 3 }).value, 20);
+  assert.equal(evaluate([N(2), O('+'), N(3), O('×'), N(4)], { open: 2, close: 5 }).value, 14);
+  // 괄호 결과는 숫자 하나: 3 (4 + 5) → 3과 9를 이어붙여 39
+  assert.equal(evaluate([N(3), N(4), O('+'), N(5)], { open: 1, close: 4 }).value, 39);
+  // 괄호 안이 기호로 시작하면 0 삽입
+  const r = evaluate([N(3), O('+'), O('×'), N(4)], { open: 2, close: 4 });
+  assert.equal(r.value, 3); // 3 + (0 × 4)
+  assert.equal(r.zeroInserted, true);
+  // 빈칸만 든 괄호는 없는 것으로
+  assert.equal(evaluate([N(1), E(), N(2)], { open: 1, close: 2 }).value, 12);
+  // 루트·제곱 뒤 괄호는 숫자 하나로
+  assert.equal(evaluate([O('√'), N(4), O('+'), N(5)], { open: 1, close: 4 }).value, 3);
+  assert.equal(evaluate([N(2), O('^'), N(1), O('+'), N(2)], { open: 2, close: 5 }).value, 8);
+  assert.equal(tokensToString(evaluate([N(2), O('+'), N(3)], { open: 0, close: 3 }).tokens), '( 2 + 3 )');
 });
