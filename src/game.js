@@ -351,11 +351,15 @@ function endPlacement() {
   if (B.creditorPaid) notes.push(`채권자에게 이번 전투에서 체력 ${B.creditorPaid}을(를) 빼앗겼습니다.`);
   if (u.zeroCount) { S.enemyCellBonus += u.zeroCount; notes.push(`내 수식에 0이 ${u.zeroCount}번 강제로 들어갔습니다 → 이후 모든 적의 수식칸 +${u.zeroCount}.`); }
   for (const r of u.remainders) for (const f of r.fired) notes.push(`내 나눗셈 나머지 ${fmtNum(r.rem)} → ${f === 'thrifty' ? '+' : '−'}${Math.abs(r.ri)} (${EFFECTS[f].name})`);
-  const exact = outcome === 'win' && ud === 0;
+  // 목표 숫자를 정확히 맞혔을 때만(이기든 비기든) 보상 네 가지. 그냥 동점이면 재경기 1회, 또 동점이면 보상 두 가지
+  const exact = (outcome === 'win' || outcome === 'tie') && ud === 0;
   if (exact) notes.push('목표 숫자를 정확히 맞혔습니다! 보상 네 가지를 모두 받습니다.');
-  if (outcome === 'tie') notes.push('무승부! 재경기 없이 보상 네 가지를 모두 받습니다.');
+  else if (outcome === 'tie') {
+    if (!S.tieRematches) { S.tieRematches = 1; outcome = 'tieRematch'; notes.push('같은 차이로 비겼습니다 → 재경기 1회.'); }
+    else notes.push('재경기에서도 비겼습니다 → 무승부로 보상 두 가지를 고르고 넘어갑니다.');
+  }
   S.hp = Math.max(0, S.hp - dmg);
-  B.result = { u, e, uv, ev, ud, ed, outcome, dmg, notes, allRewards: exact || outcome === 'tie' };
+  B.result = { u, e, uv, ev, ud, ed, outcome, dmg, notes, allRewards: exact };
 }
 
 /* ───────── 보상 ───────── */
@@ -407,6 +411,7 @@ function nextReward() {
 
 function advance() {
   S.reward = null;
+  S.tieRematches = 0; // 동점 재경기 횟수는 적마다 새로
   if (S.enemyIdx < 2) { S.enemyIdx++; startBattle(); return; }
   if (S.grid === 5) { S.screen = 'victory'; return; }
   S.grid++;
@@ -538,14 +543,14 @@ function renderBattle() {
       <div class="hand">${S.symbols.map(o => `<button class="sym ${B.sel?.op === o ? 'sel' : ''}" data-act="selOp" data-op="${o}" ${yourTurn && !thiefLock ? '' : 'disabled'}>${opLabel(o)}</button>`).join('')}
       ${thiefLock ? '<span class="muted">도둑에게 기호를 빼앗김</span>' : ''}
       <button class="pass" data-act="pass" ${yourTurn && canPass('user') ? '' : 'disabled'} title="패스는 4번째 차례부터">패스${canPass('user') ? '' : ' (4번째 차례부터)'}</button></div>
-      ${B.sel && B.sel.type === 'card' && isFree(S.deck.find(c => c.id === B.sel.id)) ? '<p class="muted">자유배치 카드: 적의 칸에도 놓을 수 있습니다.</p>' : ''}
+      ${B.sel && B.sel.type === 'card' && isFree(B.hand.find(c => c.id === B.sel.id)) ? '<p class="muted">자유배치 카드: 적의 칸에도 놓을 수 있습니다.</p>' : ''}
     </section>`;
   } else {
     const r = B.result;
-    const verdict = { win: r.ud === 0 ? '완벽한 승리!' : '승리!', lose: `패배 — 체력 −${r.dmg === Infinity ? '∞' : r.dmg}`, tie: '무승부!', rematch: '둘 다 발산 — 재경기' }[r.outcome];
+    const verdict = { win: r.ud === 0 ? '완벽한 승리!' : '승리!', lose: `패배 — 체력 −${r.dmg === Infinity ? '∞' : r.dmg}`, tie: r.ud === 0 ? '완벽한 무승부!' : '무승부', tieRematch: '동점 — 재경기', rematch: '둘 다 발산 — 재경기' }[r.outcome];
     const extra = '';
     const next = S.hp <= 0 ? '<button class="go" data-act="restart">처음부터 다시</button>'
-      : r.outcome === 'rematch' ? '<button class="go" data-act="rematch">재경기</button>'
+      : r.outcome === 'rematch' || r.outcome === 'tieRematch' ? '<button class="go" data-act="rematch">재경기</button>'
       : S.grid === 5 && S.enemyIdx === 2 ? '<button class="go" data-act="treasure">보물방으로</button>'
       : '<button class="go" data-act="reward">보상 받기</button>';
     bottom = `<section class="panel result ${r.outcome}">
@@ -624,7 +629,7 @@ function render() {
 
 const A = {
   terminal: d => { S.terminal = +d.n; },
-  enterGrid: () => { S.enemyIdx = 0; startBattle(); },
+  enterGrid: () => { S.enemyIdx = 0; S.tieRematches = 0; startBattle(); },
   coin: () => { B.first = Math.random() < 0.5 ? 'user' : 'enemy'; B.phase = 'target'; addLog(`동전 던지기: ${B.first === 'user' ? '내가' : '적이'} 선공`); },
   order: d => {
     const ab = d.o === 'ab' ? [S.terminal, B.enemy.terminal] : [B.enemy.terminal, S.terminal];
