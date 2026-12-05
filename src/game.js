@@ -344,7 +344,7 @@ function endPlacement() {
     else if (dmg > dmgCap()) { notes.push(`클래식 모드: 피해 ${dmg} → 상한 ${dmgCap()}`); dmg = dmgCap(); }
   }
   if (B.creditorPaid) notes.push(`채권자에게 이번 전투에서 체력 ${B.creditorPaid}을(를) 빼앗겼습니다.`);
-  if (u.zeroInserted) { S.enemyCellBonus++; notes.push('내 수식에 0이 강제로 들어갔습니다 → 이후 모든 적의 수식칸 +1.'); }
+  if (u.zeroCount) { S.enemyCellBonus += u.zeroCount; notes.push(`내 수식에 0이 ${u.zeroCount}번 강제로 들어갔습니다 → 이후 모든 적의 수식칸 +${u.zeroCount}.`); }
   for (const r of u.remainders) for (const f of r.fired) notes.push(`내 나눗셈 나머지 ${fmtNum(r.rem)} → ${f === 'thrifty' ? '+' : '−'}${Math.abs(r.ri)} (${EFFECTS[f].name})`);
   const exact = outcome === 'win' && ud === 0;
   if (exact) notes.push('목표 숫자를 정확히 맞혔습니다! 보상 네 가지를 모두 받습니다.');
@@ -492,7 +492,7 @@ function cellsRow(side) {
 
 function exprLine(tokens) {
   if (!tokens.length) return '<span class="muted">(빈 수식 = 0)</span>';
-  return tokens.map(t => (t.t === 'paren' ? `<span class="p">${t.p}</span>` : t.t === 'op' ? `<span class="o">${opLabel(t.op)}</span>` : t.inserted ? '<span class="z">0</span>' : `<span>${fmtNum(t.v)}</span>`)).join(' ');
+  return tokens.map(t => (t.t === 'paren' ? `<span class="p">${t.p}</span>` : t.sign ? '<span class="o">−</span>' : t.t === 'op' ? `<span class="o">${opLabel(t.op)}</span>` : t.inserted ? '<span class="z">0</span>' : `<span>${fmtNum(t.v)}</span>`)).join(' ');
 }
 
 function renderBattle() {
@@ -559,7 +559,7 @@ function renderBattle() {
     ${top}
     <div class="rowlabel"><span>적 수식</span>${showE && B.phase === 'place' ? `<span class="muted">현재 ${fmtNum(ePrev.value)}</span>` : ''}</div>
     <div class="cells enemy">${cellsRow('enemy')}</div>
-    <div class="rowlabel"><span>내 수식</span>${B.phase === 'place' ? `<span class="muted">현재 ${fmtNum(uPrev.value)}${uPrev.zeroInserted ? ' · 0 삽입 주의' : ''}</span>` : ''}</div>
+    <div class="rowlabel"><span>내 수식</span>${B.phase === 'place' ? `<span class="muted">현재 ${fmtNum(uPrev.value)}${uPrev.zeroCount ? ` · 0 삽입 ${uPrev.zeroCount}번 주의` : ''}</span>` : ''}</div>
     <div class="cells mine">${cellsRow('user')}</div>
     ${B.log.length ? `<ul class="log">${B.log.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
   </section>

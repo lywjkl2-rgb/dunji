@@ -112,16 +112,23 @@ function normalize(level) {
       last.disp = [...last.disp, ...tk.disp];
     } else merged.push({ ...tk });
   }
+  // ^ 바로 뒤에 − 와 숫자가 오면 0을 넣지 않고 음의 지수로 본다: 2 ^ − 3 = 2^(−3)
+  for (let k = 0; k + 2 < merged.length; k++) {
+    const [a, b, c] = [merged[k], merged[k + 1], merged[k + 2]];
+    if (a.t === 'op' && a.op === '^' && b.t === 'op' && b.op === '-' && c.t === 'num') {
+      merged.splice(k + 1, 2, { ...c, v: -c.v, disp: [{ t: 'op', op: '-', sign: true }, ...c.disp] });
+    }
+  }
   const tokens = [];
-  let zeroInserted = false;
+  let zeroInserted = 0; // 0을 넣은 횟수
   const zero = () => ({ t: 'num', v: 0, fx: [], disp: [{ t: 'num', v: 0, inserted: true }] });
   for (const tk of merged) {
     const prev = tokens[tokens.length - 1];
     // 루트는 앞에 기호가 있어도(또는 맨 앞이어도) 0을 넣지 않는다
-    if (tk.t === 'op' && tk.op !== '√' && (!prev || prev.t === 'op')) { tokens.push(zero()); zeroInserted = true; }
+    if (tk.t === 'op' && tk.op !== '√' && (!prev || prev.t === 'op')) { tokens.push(zero()); zeroInserted++; }
     tokens.push(tk);
   }
-  if (tokens.length && tokens[tokens.length - 1].t === 'op') { tokens.push(zero()); zeroInserted = true; }
+  if (tokens.length && tokens[tokens.length - 1].t === 'op') { tokens.push(zero()); zeroInserted++; }
   return { tokens, zeroInserted };
 }
 
@@ -142,7 +149,7 @@ function evalSeq(raw, meta) {
     }
   }
   const { tokens, zeroInserted } = normalize(level);
-  if (zeroInserted) meta.zeroInserted = true;
+  meta.zeroCount += zeroInserted;
   if (!tokens.length) return { empty: true, v: 0, disp: [] };
   return { v: parse(tokens, meta).v, disp: tokens.flatMap(t => t.disp) };
 }
@@ -166,7 +173,7 @@ export function power(a, b) {
 const orFx = (a, b) => [...a, ...b]; // 효과는 왼쪽→오른쪽 순서로 쌓는다
 
 // 우선순위: √ > ^ (오른쪽부터) > ×÷ (왼쪽부터) > +− (왼쪽부터)
-const newMeta = () => ({ negPower: false, adj: 0, remainders: [], divByZero: false, zeroInserted: false });
+const newMeta = () => ({ negPower: false, adj: 0, remainders: [], divByZero: false, zeroCount: 0 });
 
 function parse(tokens, meta = newMeta()) {
   let i = 0;
@@ -261,7 +268,7 @@ export function evaluate(cells, brackets = null) {
   const res = evalSeq(rawItems(cells, brackets), meta);
   const total = clamp(res.v + meta.adj);
   const value = Number.isFinite(total) ? round2(total) : total;
-  return { value, diverged: !Number.isFinite(value), tokens: res.disp, zeroInserted: meta.zeroInserted, negPower: meta.negPower, adj: meta.adj, remainders: meta.remainders, divByZero: meta.divByZero };
+  return { value, diverged: !Number.isFinite(value), tokens: res.disp, zeroInserted: meta.zeroCount > 0, zeroCount: meta.zeroCount, negPower: meta.negPower, adj: meta.adj, remainders: meta.remainders, divByZero: meta.divByZero };
 }
 
 export function evaluateTarget(a, op, b) {

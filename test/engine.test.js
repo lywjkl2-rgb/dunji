@@ -161,3 +161,20 @@ test('괄호(규칙 준수): 칸 사이에 놓이고 안쪽부터 계산', () =>
   assert.equal(evaluate([N(2), O('^'), N(1), O('+'), N(2)], { open: 2, close: 5 }).value, 8);
   assert.equal(tokensToString(evaluate([N(2), O('+'), N(3)], { open: 0, close: 3 }).tokens), '( 2 + 3 )');
 });
+
+test('^ 뒤 − 와 숫자는 음의 지수', () => {
+  let r = evaluate([N(2), O('^'), O('-'), N(3)]);
+  assert.equal(r.value, 0.13); // 2^(−3) = 0.125
+  assert.equal(r.zeroInserted, false);
+  assert.equal(r.negPower, true);
+  assert.equal(val(N(2), O('^'), O('-'), N(1), N(2), O('+'), N(1)), 1); // 2^(−12) + 1
+  assert.equal(val(N(3), O('-'), O('-'), N(2)), 1); // ^가 아니면 기존대로 3 − 0 − 2
+  r = evaluate([N(2), O('^'), O('-')]);
+  assert.equal(r.zeroCount, 2); // 2 ^ 0 − 0
+});
+
+test('0 삽입 횟수: (+) 는 2번', () => {
+  const r = evaluate([N(3), O('+'), N(4), O('+')], { open: 3, close: 4 }); // 3 + 4 (+)
+  assert.equal(r.zeroCount, 2);
+  assert.equal(evaluate([N(5), O('+')]).zeroCount, 1);
+});
