@@ -97,7 +97,7 @@ export function renderCalc(c) {
   const T = c.target === '' ? null : Number(c.target);
   const lines = [];
   if (r.zeroCount) lines.push(`0이 ${r.zeroCount}번 강제로 들어갔습니다 → 실전이라면 이후 적 수식칸 +${r.zeroCount}`);
-  if (r.imagRoots) lines.push(`허수를 만드는 루트 ${r.imagRoots}개 (0으로 계산) — 헤론 보스라면 데미지 ×${2 ** r.imagRoots}`);
+  if (r.imagRoots) lines.push(`허수를 만드는 루트 ${r.imagRoots}개 (0으로 계산) — 헤론 보스라면 2배 데미지를 ${r.imagRoots}번`);
   for (const q of r.remainders) for (const f of q.fired) lines.push(`나머지 ${fmtNum(q.rem)} → ${f === 'thrifty' ? '+' : '−'}${Math.abs(q.ri)} (${EFFECTS[f].name})`);
   if (r.diverged) lines.push('0으로 나누기 → 발산! 실전이라면 즉사입니다.');
   if (open !== null && close !== null && !br) lines.push('여는 괄호는 닫는 괄호보다 앞에 있어야 합니다.');

@@ -24,7 +24,7 @@ const BOSSES = {
   negHater: { name: '음수혐오자', desc: '보스의 최종 숫자에 절댓값을 씌운다.' },
   taxman: { name: '세금징수인', desc: '당신 숫자의 일의 자리를 떼어 가 자기 숫자에 더한다.' },
   punisher: { name: '징벌자', desc: '패배 시, 당신 수식에 0이 강제로 들어간 횟수만큼 2배 데미지를 여러 번 입는다(0이 2번이면 2배 데미지를 2번).' },
-  heron: { name: '헤론', desc: '패배 시, 당신 수식에서 루트 안에 음수가 든(허수를 만드는) 루트 하나마다 데미지가 2배씩 커진다.' },
+  heron: { name: '헤론', desc: '패배 시, 당신 수식에서 루트 안에 음수가 든(허수를 만드는) 루트 개수만큼 2배 데미지를 여러 번 입는다(그런 루트가 2개면 2배 데미지를 2번).' },
   fortress: { name: '성채지기', desc: '보스 수식칸 중 3칸이 고정 칸이 되어 어떤 자유배치 효과도 받지 않는다.' },
   reverser: { name: '역행자', desc: '계산 직전에 양쪽 수식을 좌우로 뒤집는다.' },
   inflation: { name: '인플레이션', desc: '후공이 카드를 놓을 때마다 목표 숫자가 1씩 커진다.' },
@@ -342,7 +342,7 @@ function endPlacement() {
   let dmg = 0;
   if (outcome === 'lose') {
     let hit = damageOf(uv, T), hits = 1;
-    if (bossIs('heron') && u.imagRoots) { hit *= 2 ** u.imagRoots; notes.push(`헤론: 허수를 만드는 루트 ${u.imagRoots}개 → 데미지 ×${2 ** u.imagRoots}.`); }
+    if (bossIs('heron') && u.imagRoots) { hit *= 2; hits = u.imagRoots; notes.push(`헤론: 허수를 만드는 루트 ${u.imagRoots}개 → 2배 데미지(${hit})를 ${hits}번.`); }
     if (bossIs('punisher') && u.zeroCount) { hit *= 2; hits = u.zeroCount; notes.push(`징벌자: 0 삽입 ${u.zeroCount}번 → 2배 데미지(${hit})를 ${hits}번.`); }
     if (u.diverged) notes.push('내 수식이 발산했습니다(0으로 나누기). 즉사!');
     else if (hit > dmgCap()) { notes.push(`클래식 모드: 1회 피해 ${hit} → 상한 ${dmgCap()}`); hit = dmgCap(); }
