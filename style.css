@@ -96,3 +96,22 @@ button:disabled{cursor:not-allowed;opacity:.45}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px}
 .rules{margin:8px auto 40px}.rules summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}.rules li{font-size:14px;margin:4px 0}
 @media(max-width:600px){.cell{width:44px;height:54px;font-size:21px}.cmp strong{font-size:28px}}
+
+.tools{display:flex;gap:8px;justify-content:flex-end;margin:0 0 8px}
+.tools button{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--panel);font-weight:700}
+.tools button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ovhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.close{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:transparent}
+.tabs{display:flex;gap:4px;overflow-x:auto;margin:8px 0 12px;border-bottom:1px solid var(--line)}
+.tab{flex:none;min-height:44px;padding:0 14px;border:0;background:transparent;border-bottom:3px solid transparent;font-weight:700;color:var(--muted)}
+.tab.on{color:var(--ink);border-color:var(--glow)}
+.gl{margin:0;display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr);gap:8px 14px}
+.gl dt{font-weight:700}.gl dd{margin:0}
+@media(max-width:600px){.gl{grid-template-columns:minmax(0,1fr)}.gl dd{margin-bottom:6px}}
+.rulelist{padding-left:20px}.rulelist li{margin:4px 0}
+.tag.soft{background:var(--fx)}
+.keypad.wide{grid-template-columns:repeat(6,minmax(0,1fr));max-width:none;margin:10px 0}
+.target.calc strong{font-size:clamp(34px,8vw,52px)}.target.calc .expr{color:var(--lcdink)}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}
+.form label{display:grid;gap:4px;font-size:14px;font-weight:700}
+.form select,.form input{font:16px inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px}

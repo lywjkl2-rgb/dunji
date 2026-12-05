@@ -178,3 +178,12 @@ test('0 삽입 횟수: (+) 는 2번', () => {
   assert.equal(r.zeroCount, 2);
   assert.equal(evaluate([N(5), O('+')]).zeroCount, 1);
 });
+
+test('허수 루트 개수(헤론)와 ^+ 는 0 삽입', () => {
+  assert.equal(evaluate([O('√'), N(-4), O('+'), O('√'), N(-9)]).imagRoots, 2);
+  assert.equal(evaluate([N(3), O('√'), N(-8)]).imagRoots, 0); // 세제곱근은 실수
+  assert.equal(evaluate([O('√'), N(4)]).imagRoots, 0);
+  const r = evaluate([N(2), O('^'), O('+'), N(3)]); // 2 ^ 0 + 3
+  assert.equal(r.value, 4);
+  assert.equal(r.zeroCount, 1);
+});

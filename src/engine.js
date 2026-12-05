@@ -173,24 +173,29 @@ export function power(a, b) {
 const orFx = (a, b) => [...a, ...b]; // 효과는 왼쪽→오른쪽 순서로 쌓는다
 
 // 우선순위: √ > ^ (오른쪽부터) > ×÷ (왼쪽부터) > +− (왼쪽부터)
-const newMeta = () => ({ negPower: false, adj: 0, remainders: [], divByZero: false, zeroCount: 0 });
+const newMeta = () => ({ negPower: false, imagRoots: 0, adj: 0, remainders: [], divByZero: false, zeroCount: 0 });
 
 function parse(tokens, meta = newMeta()) {
   let i = 0;
   const peek = () => tokens[i];
+  // 허수를 만드는 루트(짝수 제곱근 안의 음수)를 센다 — 헤론 보스용
+  const countImag = (n, x) => {
+    if (x < 0 && n !== 0 && !(Number.isInteger(n) && Math.abs(n) % 2 === 1)) meta.imagRoots++;
+    return root(n, x);
+  };
   const isOp = (o) => peek() && peek().t === 'op' && peek().op === o;
 
   function unary() {
     const tk = tokens[i++];
     if (tk.t === 'op' && tk.op === '√') {
       const r = unary();
-      return { v: root(2, r.v), fx: r.fx };
+      return { v: countImag(2, r.v), fx: r.fx };
     }
     let node = { v: tk.v, fx: tk.fx || [] };
     if (isOp('√')) { // 숫자 뒤 루트: 그 숫자를 지수로 하는 거듭제곱근
       i++;
       const r = unary();
-      node = { v: root(node.v, r.v), fx: orFx(node.fx, r.fx) };
+      node = { v: countImag(node.v, r.v), fx: orFx(node.fx, r.fx) };
     }
     return node;
   }
@@ -268,7 +273,7 @@ export function evaluate(cells, brackets = null) {
   const res = evalSeq(rawItems(cells, brackets), meta);
   const total = clamp(res.v + meta.adj);
   const value = Number.isFinite(total) ? round2(total) : total;
-  return { value, diverged: !Number.isFinite(value), tokens: res.disp, zeroInserted: meta.zeroCount > 0, zeroCount: meta.zeroCount, negPower: meta.negPower, adj: meta.adj, remainders: meta.remainders, divByZero: meta.divByZero };
+  return { value, diverged: !Number.isFinite(value), tokens: res.disp, zeroInserted: meta.zeroCount > 0, zeroCount: meta.zeroCount, negPower: meta.negPower, imagRoots: meta.imagRoots, adj: meta.adj, remainders: meta.remainders, divByZero: meta.divByZero };
 }
 
 export function evaluateTarget(a, op, b) {

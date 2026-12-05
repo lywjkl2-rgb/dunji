@@ -1,4 +1,5 @@
 import { evaluate, evaluateTarget, targetRaw, damageOf, EFFECTS, isFree, overlayMode, activeEffect, round2, fmtNum, opLabel, cellValue, cardValue } from './engine.js';
+import { renderGuide, renderCalc, newCalc, calcActions } from './extras.js';
 
 const app = document.getElementById('app');
 const rand = n => Math.floor(Math.random() * n);
@@ -22,8 +23,8 @@ const BOSSES = {
   thief: { name: '도둑', desc: '후공 플레이어가 카드를 2장 놓을 때까지 당신은 기호를 쓸 수 없다.' },
   negHater: { name: '음수혐오자', desc: '보스의 최종 숫자에 절댓값을 씌운다.' },
   taxman: { name: '세금징수인', desc: '당신 숫자의 일의 자리를 떼어 가 자기 숫자에 더한다.' },
-  punisher: { name: '징벌자', desc: '당신 수식에 0이 강제로 들어가면 받는 데미지가 2배.' },
-  heron: { name: '헤론', desc: '당신 수식의 제곱에 음수가 들어 있으면 받는 데미지가 2배.' },
+  punisher: { name: '징벌자', desc: '패배 시, 당신 수식에 0이 강제로 들어간 횟수만큼 2배 데미지를 여러 번 입는다(0이 2번이면 2배 데미지를 2번).' },
+  heron: { name: '헤론', desc: '패배 시, 당신 수식에서 루트 안에 음수가 든(허수를 만드는) 루트 하나마다 데미지가 2배씩 커진다.' },
   fortress: { name: '성채지기', desc: '보스 수식칸 중 3칸이 고정 칸이 되어 어떤 자유배치 효과도 받지 않는다.' },
   reverser: { name: '역행자', desc: '계산 직전에 양쪽 수식을 좌우로 뒤집는다.' },
   inflation: { name: '인플레이션', desc: '후공이 카드를 놓을 때마다 목표 숫자가 1씩 커진다.' },
@@ -49,10 +50,13 @@ const ENEMY_NAMES = ['떠돌이 계산원', '숫자 도굴꾼', '부호 상인',
 let S; // 런 전체 상태
 let B; // 현재 전투 상태
 let toast = '';
+let overlay = null; // 'guide' | 'calc'
+let guideTab = 'flow';
+const calc = newCalc();
 
 function newRun(mode = 'classic') {
   S = {
-    mode, hp: 30, maxHp: 30, grid: 1,
+    mode, hp: 200, maxHp: 200, grid: 1,
     deck: shuffle(range(0, 9)).slice(0, 3).map(v => mkCard(v)),
     symbols: sortOps(shuffle(['+', '-', '×', '÷']).slice(0, 2)),
     enemyCellBonus: 0,
@@ -337,11 +341,12 @@ function endPlacement() {
   if (outcome !== 'rematch' && bossIs('teacher') && !Number.isInteger(uv)) { outcome = 'lose'; notes.push('수학 선생: 정수가 아니므로 패배!'); }
   let dmg = 0;
   if (outcome === 'lose') {
-    dmg = damageOf(uv, T);
-    if (bossIs('punisher') && u.zeroInserted) { dmg *= 2; notes.push('징벌자: 0이 강제로 들어가 데미지 2배.'); }
-    if (bossIs('heron') && u.negPower) { dmg *= 2; notes.push('헤론: 음수가 든 제곱이 있어 데미지 2배.'); }
+    let hit = damageOf(uv, T), hits = 1;
+    if (bossIs('heron') && u.imagRoots) { hit *= 2 ** u.imagRoots; notes.push(`헤론: 허수를 만드는 루트 ${u.imagRoots}개 → 데미지 ×${2 ** u.imagRoots}.`); }
+    if (bossIs('punisher') && u.zeroCount) { hit *= 2; hits = u.zeroCount; notes.push(`징벌자: 0 삽입 ${u.zeroCount}번 → 2배 데미지(${hit})를 ${hits}번.`); }
     if (u.diverged) notes.push('내 수식이 발산했습니다(0으로 나누기). 즉사!');
-    else if (dmg > dmgCap()) { notes.push(`클래식 모드: 피해 ${dmg} → 상한 ${dmgCap()}`); dmg = dmgCap(); }
+    else if (hit > dmgCap()) { notes.push(`클래식 모드: 1회 피해 ${hit} → 상한 ${dmgCap()}`); hit = dmgCap(); }
+    dmg = hit * hits;
   }
   if (B.creditorPaid) notes.push(`채권자에게 이번 전투에서 체력 ${B.creditorPaid}을(를) 빼앗겼습니다.`);
   if (u.zeroCount) { S.enemyCellBonus += u.zeroCount; notes.push(`내 수식에 0이 ${u.zeroCount}번 강제로 들어갔습니다 → 이후 모든 적의 수식칸 +${u.zeroCount}.`); }
@@ -513,7 +518,7 @@ function renderBattle() {
         : `<p><b>적이 선공</b>입니다. 두 단말 숫자(${fmtNum(a)}, ${fmtNum(b)}) 사이에 들어갈 부호를 고르세요. 적은 동시에 순서를 정합니다.</p>
          <div class="row">${theme.ops.map(o => `<button class="go sm" data-act="tOp" data-op="${o}">${opLabel(o)}</button>`).join('')}</div>`;
   } else {
-    top = `<div class="target"><span>목표 숫자</span><strong>${fmtNum(B.target)}</strong><em>${B.targetExpr}</em></div>`;
+    top = `<div class="target"><span>목표 숫자</span><strong>${fmtNum(B.target).replace(/^\((.*)\)$/, '$1')}</strong><em>${B.targetExpr}</em></div>`;
   }
 
   const uPrev = evaluate(B.userCells, B.brackets.user), ePrev = evaluate(B.enemyCells, B.brackets.enemy);
@@ -544,8 +549,8 @@ function renderBattle() {
       : '<button class="go" data-act="reward">보상 받기</button>';
     bottom = `<section class="panel result ${r.outcome}">
       <h2>${verdict}${extra}</h2>
-      <div class="cmp"><div><span>나</span><strong>${fmtNum(r.uv)}</strong><em>차이 ${fmtNum(r.ud)}</em><p class="expr">${exprLine(r.u.tokens)}</p></div>
-      <div><span>${esc(en.name)}</span><strong>${fmtNum(r.ev)}</strong><em>차이 ${fmtNum(r.ed)}</em><p class="expr">${exprLine(r.e.tokens)}</p></div></div>
+      <div class="cmp"><div><span>나</span><strong>${fmtNum(r.uv).replace(/^\((.*)\)$/, '$1')}</strong><em>차이 ${fmtNum(r.ud)}</em><p class="expr">${exprLine(r.u.tokens)}</p></div>
+      <div><span>${esc(en.name)}</span><strong>${fmtNum(r.ev).replace(/^\((.*)\)$/, '$1')}</strong><em>차이 ${fmtNum(r.ed)}</em><p class="expr">${exprLine(r.e.tokens)}</p></div></div>
       ${r.notes.map(n => `<p class="note">${esc(n)}</p>`).join('')}
       ${S.hp <= 0 ? '<p class="note bad">체력이 0이 되었습니다. 던전 공략 실패.</p>' : ''}
       ${next}
@@ -596,17 +601,22 @@ function renderReward() {
 }
 
 function renderTitle() {
-  return `<section class="panel"><h2>모드 선택</h2><p class="muted">시작 체력 30. 숫자 카드 3장과 기호 2개를 받고 출발합니다.</p>
+  return `<section class="panel"><h2>모드 선택</h2><p class="muted">시작 체력 200. 숫자 카드 3장과 기호 2개를 받고 출발합니다.</p>
     <div class="choices">${Object.entries(MODES).map(([k, m]) => `<button class="choice" data-act="start" data-mode="${k}"><b>${m.name}</b><p class="muted">${m.desc}</p></button>`).join('')}</div></section>`;
 }
 
 function render() {
-  let html = '';
-  if (S.screen === 'title') html = renderTitle();
-  else if (S.screen === 'grid') html = hpBar() + renderGrid();
-  else if (S.screen === 'battle') html = renderBattle();
-  else if (S.screen === 'reward') html = renderReward();
-  else if (S.screen === 'victory') html = `${mapStrip()}<section class="panel end"><div class="chest" aria-hidden="true"></div><h2>보물방 도착!</h2><p>남은 체력 ${S.hp}/${S.maxHp}, 덱 ${S.deck.length}장으로 던전을 돌파했습니다.</p><button class="go" data-act="restart">새 탐험</button></section>`;
+  const tools = `<nav class="tools"><button class="${overlay === 'guide' ? 'on' : ''}" data-act="openGuide">튜토리얼</button><button class="${overlay === 'calc' ? 'on' : ''}" data-act="openCalc">계산기</button></nav>`;
+  if (overlay) {
+    app.innerHTML = tools + (overlay === 'guide' ? renderGuide(guideTab, BOSSES) : renderCalc(calc));
+    return;
+  }
+  let html = tools;
+  if (S.screen === 'title') html += renderTitle();
+  else if (S.screen === 'grid') html += hpBar() + renderGrid();
+  else if (S.screen === 'battle') html += renderBattle();
+  else if (S.screen === 'reward') html += renderReward();
+  else if (S.screen === 'victory') html += `${mapStrip()}<section class="panel end"><div class="chest" aria-hidden="true"></div><h2>보물방 도착!</h2><p>남은 체력 ${S.hp}/${S.maxHp}, 덱 ${S.deck.length}장으로 던전을 돌파했습니다.</p><button class="go" data-act="restart">새 탐험</button></section>`;
   app.innerHTML = html + (toast ? `<div class="toast" role="status">${esc(toast)}</div>` : '');
 }
 
@@ -665,11 +675,24 @@ function setTarget([a, b], op) {
   if (B.turn === 'enemy') scheduleEnemy();
 }
 
+A.openGuide = () => { overlay = overlay === 'guide' ? null : 'guide'; };
+A.openCalc = () => { overlay = overlay === 'calc' ? null : 'calc'; };
+A.closeOverlay = () => { overlay = null; };
+A.guideTab = d => { guideTab = d.tab; };
+for (const [k, fn] of Object.entries(calcActions)) A[k] = (d, el) => fn(calc, d, el);
+
+app.addEventListener('change', e => {
+  const el = e.target.closest('select[data-act], input[data-act]');
+  if (!el) return;
+  A[el.dataset.act]?.(el.dataset, el);
+  render();
+});
+
 app.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
-  if (!el || el.disabled) return;
+  if (!el || el.disabled || el.tagName === 'SELECT' || el.tagName === 'INPUT') return;
   toast = '';
-  A[el.dataset.act]?.(el.dataset);
+  A[el.dataset.act]?.(el.dataset, el);
   render();
 });
 
