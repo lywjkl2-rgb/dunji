@@ -1,0 +1,93 @@
+/*
+VOICE: 장난스럽지만 정확한 던전 계산기 — 짧은 말, 큰 숫자.
+IDEA: 던전에서 지급받은 휴대용 단말기. 화면은 돌벽 위에 놓인 기계 판넬.
+PICTURE: 수식칸 두 줄(적/나)과 큼직한 목표 숫자 LCD가 첫 화면의 중심.
+COLOUR and TYPE: 깊은 돌색 바탕, 뼈색 카드, 단말기 청록 빛, 적은 산호색. Do Hyeon + Noto Sans KR.
+LAYOUT: 한 열, 최대 760px. 지도 띠 → 체력 → 전투판 → 손패.
+*/
+:root{color-scheme:light dark;
+  --bg:light-dark(#e9e4dc,#15121a);--panel:light-dark(#fbf8f3,#211c27);--line:light-dark(#d5cdc1,#3a3243);
+  --ink:light-dark(#1d1820,#efe9f2);--muted:light-dark(#6c6370,#a99fb0);
+  --bone:light-dark(#fffaf0,#f3ead8);--boneink:#231c18;
+  --glow:light-dark(#0b8f83,#2fd8c6);--lcd:light-dark(#0f2f2c,#0a1f1d);--lcdink:#5ff2df;
+  --foe:light-dark(#d2452f,#ff7a63);--fx:light-dark(#7a4bd1,#b18cff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;
+  background-image:repeating-linear-gradient(0deg,transparent 0 46px,color-mix(in srgb,var(--line) 45%,transparent) 46px 48px),repeating-linear-gradient(90deg,transparent 0 94px,color-mix(in srgb,var(--line) 30%,transparent) 94px 96px)}
+.top,#app,.rules{max-width:760px;margin:0 auto;padding:0 16px}
+.top{padding-top:28px}
+h1,h2,h3{font-family:"Do Hyeon","Noto Sans KR",sans-serif;font-weight:400;line-height:1.05;margin:0 0 8px;text-wrap:balance}
+h1{font-size:clamp(32px,6vw,46px)}h2{font-size:28px}h3{font-size:20px;margin-top:14px}
+.top p{margin:0 0 16px;color:var(--muted)}
+.muted{color:var(--muted);font-size:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 2px 0 var(--line)}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--glow);outline-offset:2px}
+button:disabled{cursor:not-allowed;opacity:.45}
+.go{background:var(--glow);color:#fff;border:0;border-radius:12px;padding:12px 22px;min-height:44px;font-family:"Do Hyeon",sans-serif;font-size:20px;margin-top:10px}
+.go.sm{min-width:64px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.map{list-style:none;display:flex;gap:4px;padding:0;margin:0 0 8px;overflow-x:auto}
+.map li{flex:1 0 auto;text-align:center;font-size:13px;padding:6px 8px;border-radius:8px;background:var(--panel);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.map li.done{color:var(--ink)}.map li.now{background:var(--glow);color:#fff;border-color:var(--glow)}
+.hp{position:relative;height:28px;border-radius:14px;background:var(--panel);border:1px solid var(--line);overflow:hidden;margin:8px 0}
+.hp i{position:absolute;inset:0 auto 0 0;background:color-mix(in srgb,var(--foe) 70%,transparent)}
+.hp span{position:relative;z-index:1;padding:0 12px;line-height:26px;font-size:14px;font-weight:700}
+.foes{display:grid;gap:8px}
+.foe,.foeline{display:flex;gap:12px;align-items:center}
+.foe{padding:10px;border:1px solid var(--line);border-radius:12px}
+.foe.boss{border-color:var(--foe)}
+.term{flex:none;width:56px;height:56px;border-radius:10px;background:var(--lcd);color:var(--lcdink);display:grid;place-items:center;font:28px "Do Hyeon",sans-serif;box-shadow:inset 0 0 0 3px #000a}
+.term.sm{width:44px;height:44px;font-size:22px}
+.tag{background:var(--foe);color:#fff;border-radius:6px;padding:1px 6px;font-size:13px}
+.bossdesc{font-size:14px;color:var(--foe)}
+.keypad{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;max-width:340px}
+.key{min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--bone);color:var(--boneink);font:24px "Do Hyeon",sans-serif}
+.key.sel{background:var(--lcd);color:var(--lcdink)}
+.target{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:2px 14px;background:var(--lcd);color:var(--lcdink);border-radius:12px;padding:12px 16px;margin:12px 0;box-shadow:inset 0 0 0 4px #000a}
+.target span{font-size:13px;opacity:.8}.target strong{grid-row:span 2;font:clamp(40px,10vw,60px)/1 "Do Hyeon",sans-serif;order:-1}
+.target em{font-style:normal;font-size:15px}
+.rowlabel{display:flex;justify-content:space-between;gap:8px;margin-top:12px;font-weight:700;font-size:14px}
+.cells{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.cell{width:52px;height:60px;border-radius:10px;border:2px dashed var(--line);background:transparent;font:24px "Do Hyeon",sans-serif;display:grid;place-items:center;line-height:1;padding:0;position:relative}
+.cell small{font:11px "Noto Sans KR",sans-serif;color:var(--muted)}
+.cell.num{background:var(--bone);color:var(--boneink);border-style:solid;border-color:var(--glow)}
+.cell.op{background:var(--glow);color:#fff;border-style:solid;border-color:var(--glow)}
+.cells.enemy .cell.num{border-color:var(--foe)}.cells.enemy .cell.op{background:var(--foe);border-color:var(--foe)}
+.cell.sab{box-shadow:0 0 0 3px var(--fx)}
+.cell.fixed::after{content:"";position:absolute;right:3px;top:3px;width:9px;height:9px;border-radius:2px;background:var(--fx)}
+.cell.fog{background:var(--line);color:var(--muted);border-style:solid}
+.cell.ok{border-color:var(--glow);border-style:solid;background:color-mix(in srgb,var(--glow) 18%,transparent);animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{transform:translateY(-2px)}}
+@media (prefers-reduced-motion:reduce){.cell.ok{animation:none}}
+.log{list-style:none;margin:12px 0 0;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--line) 35%,transparent);font-size:13px;max-height:120px;overflow:auto}
+.trayhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.hand{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.card{min-width:48px;min-height:56px;border-radius:10px;border:1px solid #0002;background:var(--bone);color:var(--boneink);display:grid;place-items:center;padding:4px 6px;box-shadow:0 2px 0 #0003}
+.card b{font:24px/1 "Do Hyeon",sans-serif}
+.card small{font-size:11px;color:var(--fx);font-weight:700;white-space:nowrap}
+.card.neg b{color:#b2321f}
+.card.fx{border:2px solid var(--fx)}
+.card.sel{transform:translateY(-4px);box-shadow:0 0 0 3px var(--glow)}
+.card.dim{opacity:.4}
+.sym{min-width:48px;min-height:48px;border-radius:24px;border:0;background:var(--glow);color:#fff;font:24px "Do Hyeon",sans-serif;display:inline-grid;place-items:center}
+.sym.sel{box-shadow:0 0 0 3px var(--ink)}
+.sym.static{cursor:default}
+.pass{min-height:48px;border-radius:24px;border:1px solid var(--line);background:transparent;padding:0 18px;margin-left:auto}
+.result h2{font-size:34px}.result.win h2{color:var(--glow)}.result.lose h2{color:var(--foe)}
+.cmp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.cmp>div{border:1px solid var(--line);border-radius:12px;padding:10px}
+.cmp span{font-size:13px;color:var(--muted)}.cmp strong{display:block;font:36px/1.1 "Do Hyeon",sans-serif}.cmp em{font-style:normal;font-size:14px}
+.expr{font-size:15px;margin:6px 0 0;word-break:break-all}.expr .o{color:var(--glow);font-weight:700}.expr .z{color:var(--foe);font-weight:700;text-decoration:underline}
+.note{font-size:14px;margin:6px 0;padding-left:10px;border-left:3px solid var(--fx)}.note.bad{border-color:var(--foe)}
+.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+.choice{text-align:left;border:1px solid var(--line);border-radius:12px;padding:12px;background:transparent;min-height:44px}
+.choice b{font:22px "Do Hyeon",sans-serif}.choice p{margin:4px 0}
+.fxlist{display:grid;gap:6px;margin-top:8px}
+.fxbtn{text-align:left;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:transparent;display:grid}
+.fxbtn b{color:var(--fx)}.fxbtn span{font-size:14px;color:var(--muted)}
+.end{text-align:center}.chest{width:120px;height:90px;margin:12px auto;border-radius:14px 14px 8px 8px;background:linear-gradient(#e0a43a 0 40%,#8a5a1c 40% 46%,#c98a2a 46%);box-shadow:0 0 40px var(--glow)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px}
+.rules{margin:8px auto 40px}.rules summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}.rules li{font-size:14px;margin:4px 0}
+@media(max-width:600px){.cell{width:44px;height:54px;font-size:21px}.cmp strong{font-size:28px}}

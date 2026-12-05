@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>숫자카드 로그라이크</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>숫자카드 로그라이크</h1>
+  <p>목표 숫자에 더 가깝게 수식을 만들어 다섯 그리드를 지나 보물방까지.</p>
+</header>
+<main id="app"><p class="muted">불러오는 중…</p></main>
+<details class="rules">
+  <summary>계산 규칙 요약</summary>
+  <ul>
+    <li>빈칸은 지우고 계산합니다. 붙어 있는 숫자는 이어 붙입니다(3, 4 → 34). 뒤 숫자가 음수면 뺍니다(3, −4 → −1).</li>
+    <li>우선순위는 √ → ^ → ×÷ → +− 입니다. 거듭제곱은 오른쪽부터 계산합니다(2^3^2 = 2^9).</li>
+    <li>√ 앞에 숫자가 있으면 그 숫자만큼의 거듭제곱근입니다(3√8 = 2). 짝수 제곱근 안의 음수는 0으로 봅니다.</li>
+    <li>기호가 연달아 오거나 수식이 기호로 시작·끝나면 0이 들어갑니다(√ 앞은 예외). 내 수식에 0이 들어가면 이후 모든 적의 수식칸이 1칸 늘어납니다.</li>
+    <li>0으로 나누면 그 나눗셈 결과는 0입니다. 최종값은 소수점 셋째 자리에서 반올림합니다.</li>
+    <li>지면 데미지는 |내 숫자 − 목표 숫자|에서 소수점을 버린 값입니다. 동점이면 재경기합니다.</li>
+  </ul>
+</details>
+<script type="module" src="src/game.js"></script>
+</body>
+</html>

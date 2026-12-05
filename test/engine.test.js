@@ -1,0 +1,105 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { evaluate, evaluateTarget, damageOf, concat } from '../src/engine.js';
+
+let id = 0;
+const card = (value, effect = null) => ({ id: ++id, value, effect });
+const N = (value, effect) => ({ kind: 'num', cards: [{ card: card(value, effect), mode: 'base' }] });
+const O = op => ({ kind: 'op', op });
+const E = () => ({ kind: 'empty' });
+const val = (...cells) => evaluate(cells).value;
+
+test('기본 사칙연산과 우선순위', () => {
+  assert.equal(val(N(3), O('+'), N(4)), 7);
+  assert.equal(val(N(2), O('+'), N(3), O('×'), N(4)), 14);
+  assert.equal(val(N(7), O('÷'), N(2)), 3.5);
+  assert.equal(val(N(1), O('÷'), N(3)), 0.33);
+});
+
+test('빈칸은 지우고 계산', () => {
+  assert.equal(val(N(3), E(), O('+'), N(4)), 7);
+  assert.equal(val(E(), E()), 0);
+});
+
+test('숫자 이어붙이기', () => {
+  assert.equal(val(N(3), N(4)), 34);
+  assert.equal(val(N(3), N(-4)), -1);
+  assert.equal(val(N(-4), N(3)), -43);
+  assert.equal(concat(5, 13), 513);
+  assert.equal(val(N(1), E(), N(2), N(3)), 123);
+});
+
+test('제곱: 오른쪽부터, 바로 뒤 숫자(병합 포함)만 지수', () => {
+  assert.equal(val(N(2), O('^'), N(3), O('^'), N(2)), 512);
+  assert.equal(val(N(2), O('^'), N(3), N(-4)), 0.5);
+  assert.equal(val(N(2), O('^'), N(3), O('+'), N(1)), 9);
+  const r = evaluate([N(-2), O('^'), N(2)]);
+  assert.equal(r.value, 4);
+  assert.equal(r.negPower, true);
+});
+
+test('루트: 앞 숫자는 지수, 음수는 허수→0', () => {
+  assert.equal(val(N(3), O('√'), N(8)), 2);
+  assert.equal(val(N(3), O('√'), N(4)), 1.59);
+  assert.equal(val(O('√'), N(9)), 3);
+  assert.equal(val(N(2), O('+'), O('√'), N(-4)), 2);
+  assert.equal(val(N(3), O('×'), O('√'), N(-4)), 0);
+  assert.equal(val(N(3), O('√'), N(-8)), -2);
+  assert.equal(val(O('√'), O('√'), N(16)), 2);
+  assert.equal(evaluate([N(2), O('+'), O('√'), N(4)]).zeroInserted, false);
+});
+
+test('연속 기호·끝 기호에는 0 삽입', () => {
+  let r = evaluate([N(3), O('+'), O('×'), N(4)]);
+  assert.equal(r.value, 3);
+  assert.equal(r.zeroInserted, true);
+  r = evaluate([N(5), O('+')]);
+  assert.equal(r.value, 5);
+  assert.equal(r.zeroInserted, true);
+  r = evaluate([O('-'), N(3)]);
+  assert.equal(r.value, -3);
+  assert.equal(r.zeroInserted, true);
+  assert.equal(val(N(4), O('√'), O('+'), N(1)), 1);
+});
+
+test('0으로 나누기는 0', () => {
+  assert.equal(val(N(4), O('÷'), N(0)), 0);
+  assert.equal(val(N(4), O('÷'), N(0), O('+'), N(2)), 2);
+});
+
+test('양수지향·음수지향', () => {
+  assert.equal(val(N(-4, 'pos')), 4);
+  assert.equal(val(N(4, 'neg')), -4);
+  assert.equal(val(N(3), N(-4, 'pos')), 34);
+});
+
+test('자유배치 합/차', () => {
+  const sum = { kind: 'num', cards: [{ card: card(3), mode: 'base' }, { card: card(5, 'freeSum'), mode: 'sum' }] };
+  const diff = { kind: 'num', cards: [{ card: card(3), mode: 'base' }, { card: card(5, 'freeDiff'), mode: 'diff' }] };
+  assert.equal(val(sum), 8);
+  assert.equal(val(diff), 2);
+  const big = { kind: 'num', cards: [{ card: card(9), mode: 'base' }, { card: card(4, 'freeSum'), mode: 'sum' }] };
+  assert.equal(val(N(5), big), 513);
+});
+
+test('알뜰살뜰·흥청망청', () => {
+  assert.equal(val(N(7), O('÷'), N(2, 'thrifty')), 4); // 몫 3 + 나머지 1
+  assert.equal(val(N(7), O('÷'), N(2, 'spendy')), 2); // 몫 3 − 나머지 1
+  assert.equal(val(N(7), O('÷'), N(2), O('÷'), N(2, 'thrifty')), 2); // 3.5÷2 → 몫 1, 나머지 1.5→1
+  assert.equal(val(N(7), O('÷'), N(2), O('÷'), N(2)), 1.75);
+  assert.equal(val(N(8), O('÷'), N(2, 'thrifty')), 4); // 나머지 없음
+  assert.equal(val(N(7, 'thrifty'), O('÷'), N(2), O('+'), N(10)), 14);
+});
+
+test('목표 숫자', () => {
+  assert.equal(evaluateTarget(3, '√', 8), 2);
+  assert.equal(evaluateTarget(2, '√', -5), 0);
+  assert.equal(evaluateTarget(4, '-', 9), -5);
+  assert.equal(evaluateTarget(2, '^', 3), 8);
+});
+
+test('데미지', () => {
+  assert.equal(damageOf(10.7, 3), 7);
+  assert.equal(damageOf(-2.5, 3), 5);
+  assert.equal(damageOf(3.4, 3), 0);
+});
