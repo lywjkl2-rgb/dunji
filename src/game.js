@@ -361,7 +361,7 @@ function endPlacement() {
 /* ───────── 보상 ───────── */
 const REWARD_KEYS = ['cards', 'rest', 'symbol', 'think', 'remove'];
 const REWARD_INFO = {
-  cards: { name: '카드 선택', desc: R => `상대가 쓴 카드 중 ${R.isBoss ? 3 : 2}장을 덱에 추가` },
+  cards: { name: '카드 선택', desc: R => `상대 덱의 카드 중 ${R.isBoss ? 3 : 2}장을 덱에 추가` },
   rest: { name: '휴식', desc: () => `체력 ${Math.round(S.maxHp * 0.1)} 회복` },
   symbol: { name: '기호 선택', desc: () => '다음 그리드 테마의 기호 하나 획득' },
   think: { name: '강화', desc: R => `카드 ${R.isBoss ? 2 : 1}장에 원하는 효과 부여` },
@@ -370,7 +370,8 @@ const REWARD_INFO = {
 
 function startReward() {
   const isBoss = S.enemyIdx === 2;
-  const used = B.enemy.cards.filter(c => B.enemyUsed.has(c.id));
+  // 상대 덱 전체에서 고른다(그리드 5의 숨은 카드는 실제로 낸 것만)
+  const used = B.enemy.cards.filter(c => !B.enemy.hiddenIds.has(c.id) || B.enemyUsed.has(c.id)).sort((a, b) => a.value - b.value);
   const R = { isBoss, used, chosen: new Set(), queue: [], stage: 'menu', picked: new Set(), count: 0, sel: null, symbolOpts: [], all: B.result.allRewards };
   if (isBoss && S.grid < 5) {
     S.pendingGrid = makeGrid(S.grid + 1);
@@ -583,7 +584,7 @@ function renderReward() {
       <button class="go" data-act="confirmReward" ${R.chosen.size === need ? '' : 'disabled'}>확인</button>
       ${R.isBoss ? `<p class="muted">다음 그리드로 넘어가면 체력이 ${Math.round(S.maxHp * 0.6)} 회복됩니다.</p>` : ''}`;
   } else if (R.stage === 'cards') {
-    body = `<h2>카드 선택</h2><p class="muted">상대가 사용한 카드 중 ${R.need}장을 골라 덱에 넣으세요. (${R.picked.size}/${R.need}) · 덱 최대 ${DECK_MAX}장</p>
+    body = `<h2>카드 선택</h2><p class="muted">상대 덱의 카드 중 ${R.need}장을 골라 덱에 넣으세요. (${R.picked.size}/${R.need}) · 덱 최대 ${DECK_MAX}장</p>
       <div class="hand">${R.used.map(c => cardChip(c, { act: 'pickCard', sel: R.picked.has(c.id) })).join('')}</div>
       <button class="go" data-act="confirmPick" ${R.picked.size === R.need ? '' : 'disabled'}>확인</button>`;
   } else if (R.stage === 'symbol') {
@@ -594,8 +595,9 @@ function renderReward() {
       <div class="hand">${[...S.deck].sort((a, b) => a.value - b.value).map(x => cardChip(x, { act: 'thinkSel', sel: x.id === R.sel })).join('')}</div>
       ${c ? `<div class="fxlist">${Object.entries(EFFECTS).map(([k, v]) => `<button class="fxbtn" data-act="giveFx" data-fx="${k}"><b>${v.name}</b><span>${esc(v.desc)}</span></button>`).join('')}</div>` : ''}`;
   } else if (R.stage === 'remove') {
-    body = `<h2>제거 (${R.count + 1}/${n})</h2><p class="muted">덱에서 뺄 카드를 누르세요.</p>
-      <div class="hand">${[...S.deck].sort((a, b) => a.value - b.value).map(x => cardChip(x, { act: 'removeCard' })).join('')}</div>`;
+    body = `<h2>제거 (${R.count + 1}/${n})</h2><p class="muted">덱에서 뺄 카드를 누르세요. 빼고 싶은 카드가 없으면 건너뛰어도 됩니다.</p>
+      <div class="hand">${[...S.deck].sort((a, b) => a.value - b.value).map(x => cardChip(x, { act: 'removeCard' })).join('')}</div>
+      <button class="pass" data-act="skipStage">제거하지 않고 넘어가기</button>`;
   }
   return `${mapStrip()}${hpBar()}<section class="panel">${R.all && R.stage !== 'menu' ? '<p class="note">완벽한 계산! 네 가지 보상을 모두 받습니다.</p>' : ''}${body}</section>${deckPanel()}`;
 }
@@ -660,6 +662,7 @@ const A = {
   takeSym: d => { S.symbols = sortOps([...S.symbols, d.op]); nextReward(); },
   thinkSel: d => { S.reward.sel = +d.id; },
   giveFx: d => { const R = S.reward; S.deck.find(c => c.id === R.sel).effect = d.fx; R.sel = null; if (++R.count >= (R.isBoss ? 2 : 1)) nextReward(); },
+  skipStage: () => nextReward(),
   removeCard: d => { const R = S.reward; S.deck = S.deck.filter(c => c.id !== +d.id); if (++R.count >= (R.isBoss ? 2 : 1) || S.deck.length <= 1) nextReward(); },
 };
 
