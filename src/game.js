@@ -1,4 +1,4 @@
-import { evaluate, evaluateTarget, damageOf, EFFECTS, isFree, round2, fmtNum, opLabel, cellValue } from './engine.js';
+import { evaluate, evaluateTarget, damageOf, EFFECTS, isFree, round2, fmtNum, opLabel, cellValue, cardValue } from './engine.js';
 
 const app = document.getElementById('app');
 const rand = n => Math.floor(Math.random() * n);
@@ -30,21 +30,33 @@ const BOSSES = {
   fog: { name: '안개', desc: '보스의 수식칸이 계산 전까지 보이지 않는다.' },
   prime: { name: '소수 수집가', desc: '당신은 절댓값이 2·3·5·7인 숫자 카드만 낼 수 있다(그런 카드가 없으면 해제).' },
   teacher: { name: '수학 선생', desc: '당신의 최종 숫자가 정수가 아니면 무조건 패배한다.' },
+  timekeeper: { name: '시간관리인', desc: '세 번째 턴이 끝나면 양쪽 수식칸의 모든 숫자 카드가 고정된다.' },
+  downfall: { name: '몰락', desc: '계산 때 양쪽 수식에서 절댓값이 가장 큰 숫자 카드 한 장(같으면 가장 왼쪽)이 0이 된다.' },
+  equalizer: { name: '평등주의자', desc: '계산 직전, 양쪽 수식의 숫자 카드 값이 각자의 평균값으로 바뀐다.' },
+  alchemist: { name: '연금술사', desc: '계산 직전, 양쪽 수식에서 가장 큰 숫자와 가장 작은 숫자의 자리를 바꾼다(각각 하나뿐일 때만).' },
+  creditor: { name: '채권자', desc: '당신 수식에서 같은 기호가 연달아 쓰일 때마다 체력 1을 잃는다.' },
+  jester: { name: '광대', desc: '전투 시작 시 당신의 숫자 카드 3장에 무작위 효과를 이번 전투 동안 덮어씌운다.' },
 };
+const DECK_MAX = 25;
+const MODES = {
+  classic: { name: '클래식', desc: '한 번에 받는 피해 상한: 그리드 1에서 10, 그리드마다 +5. 단, 발산(0으로 나누기)은 즉사.' },
+  infinity: { name: '인피니티', desc: '피해 상한 없음. 말도 안 되는 데미지로 한 방에 끝날 수 있다.' },
+};
+const dmgCap = () => (S.mode === 'classic' ? 10 + 5 * (S.grid - 1) : Infinity);
 const ENEMY_NAMES = ['떠돌이 계산원', '숫자 도굴꾼', '부호 상인', '나머지 수집가', '소수점 유령', '자릿수 기사', '등호 파수꾼', '분모 거인'];
 
 let S; // 런 전체 상태
 let B; // 현재 전투 상태
 let toast = '';
 
-function newRun() {
+function newRun(mode = 'classic') {
   S = {
-    hp: 30, maxHp: 30, grid: 1,
+    mode, hp: 30, maxHp: 30, grid: 1,
     deck: shuffle(range(0, 9)).slice(0, 3).map(v => mkCard(v)),
     symbols: sortOps(shuffle(['+', '-', '×', '÷']).slice(0, 2)),
     enemyCellBonus: 0,
     bossOrder: shuffle(Object.keys(BOSSES)).slice(0, 5),
-    enemies: null, enemyIdx: 0, terminal: null, screen: 'grid', reward: null, pendingGrid: null,
+    enemies: null, enemyIdx: 0, terminal: null, screen: 'title', reward: null, pendingGrid: null,
   };
   S.enemies = makeGrid(1);
 }
@@ -81,7 +93,7 @@ const bossIs = k => B && B.enemy.boss === k;
 const other = a => (a === 'user' ? 'enemy' : 'user');
 const second = () => other(B.first);
 const cellsOf = a => (a === 'user' ? B.userCells : B.enemyCells);
-const handOf = a => (a === 'user' ? S.deck.filter(c => !B.userUsed.has(c.id)) : B.enemy.cards.filter(c => !B.enemyUsed.has(c.id)));
+const handOf = a => (a === 'user' ? B.hand.filter(c => !B.userUsed.has(c.id)) : B.enemy.cards.filter(c => !B.enemyUsed.has(c.id)));
 
 function startBattle() {
   const enemy = S.enemies[S.enemyIdx];
@@ -90,9 +102,13 @@ function startBattle() {
     enemy, phase: 'coin', first: null, turn: null, target: null, targetExpr: '',
     userCells: emptyCells(n), enemyCells: emptyCells(n + S.enemyCellBonus),
     fortress: new Set(), userUsed: new Set(), enemyUsed: new Set(),
-    placements: { user: 0, enemy: 0 }, passStreak: 0, sel: null, log: [], result: null, thinking: false,
+    hand: S.deck.map(c => ({ ...c })), // 전투용 사본 (광대 효과 등은 이번 전투에만)
+    placements: { user: 0, enemy: 0 }, acts: { user: 0, enemy: 0 }, passStreak: 0, sel: null, log: [], result: null, thinking: false,
   };
   if (enemy.boss === 'fortress') shuffle(range(0, B.enemyCells.length - 1)).slice(0, 3).forEach(i => B.fortress.add(i));
+  if (enemy.boss === 'jester') {
+    for (const c of shuffle(B.hand).slice(0, 3)) { c.effect = pick(EFFECT_KEYS); addLog(`광대: 숫자 ${fmtNum(c.value)}에 ${EFFECTS[c.effect].name} 효과!`); }
+  }
   S.screen = 'battle';
 }
 
@@ -105,6 +121,7 @@ function opsOf(actor) {
 function blockedFor(actor, side, i) {
   if (side === actor) return false;
   const cell = cellsOf(side)[i];
+  if (cell.locked) return true;
   if (cell.kind === 'num' && cell.cards.some(x => x.card.effect === 'fixed')) return true;
   return side === 'enemy' && B.fortress.has(i);
 }
@@ -143,6 +160,7 @@ function doMove(actor, m) {
   B.userCells = r.u; B.enemyCells = r.e;
   if (m.type === 'num') (actor === 'user' ? B.userUsed : B.enemyUsed).add(m.card.id);
   B.placements[actor]++;
+  B.acts[actor]++;
   B.passStreak = 0;
   B.sel = null;
   const who = actor === 'user' ? '나' : B.enemy.name;
@@ -153,7 +171,11 @@ function doMove(actor, m) {
   afterAction(actor);
 }
 
+// 패스는 자기 4번째 차례부터(앞서 3번 행동한 뒤). 둘 곳이 없으면 언제든 가능
+const canPass = actor => B.acts[actor] >= 3 || legalMoves(actor).length === 0;
+
 function pass(actor) {
+  B.acts[actor]++;
   B.passStreak++;
   B.sel = null;
   addLog(`${actor === 'user' ? '나' : B.enemy.name}: 패스`);
@@ -162,6 +184,10 @@ function pass(actor) {
 }
 
 function afterAction(actor) {
+  if (bossIs('timekeeper') && actor === second() && B.acts[actor] === 3) {
+    for (const arr of [B.userCells, B.enemyCells]) arr.forEach((c, i) => { if (c.kind === 'num') arr[i] = { ...c, locked: true }; });
+    addLog('시간관리인: 놓인 숫자 카드가 모두 고정되었습니다.');
+  }
   const secondFull = cellsOf(second()).every(c => c.kind !== 'empty');
   if (secondFull || handOf('user').length === 0 || handOf('enemy').length === 0) return endPlacement();
   B.turn = other(actor);
@@ -184,7 +210,7 @@ function scheduleEnemy() {
 // 적 AI: 자기 수식이 목표에 가까워지는 수(두 수 앞까지)를 고르고, 내 수식은 멀어지게 방해한다
 function aiChoose() {
   const T = B.target;
-  const dist = cells => Math.abs(evaluate(cells).value - T);
+  const dist = cells => Math.min(1e12, Math.abs(evaluate(cells).value - T));
   const curE = dist(B.enemyCells), curU = dist(B.userCells);
   const passScore = curE - 0.4 * curU;
   const moves = legalMoves('enemy', true);
@@ -208,50 +234,128 @@ function aiChoose() {
     const score = 0.35 * eD + 0.65 * la - 0.4 * uD + Math.random() * 0.05;
     if (score < bestScore) { bestScore = score; best = m; }
   }
-  return best && bestScore < passScore - 1e-6 ? best : null;
+  if (!best) return null;
+  return bestScore < passScore - 1e-6 || !canPass('enemy') ? best : null;
+}
+
+// 계산 직전 보스 효과용: 칸과 카드를 복사해 원본을 건드리지 않는다
+const copyCells = cells => cells.map(c => (c.kind === 'num' ? { ...c, cards: c.cards.map(x => ({ ...x, card: { ...x.card } })) } : { ...c }));
+const cardsIn = cells => cells.flatMap(c => (c.kind === 'num' ? c.cards.map(x => x.card) : []));
+
+function bossTransform(cells, notes, who) {
+  cells = copyCells(cells);
+  if (bossIs('reverser')) cells.reverse();
+  if (bossIs('downfall')) {
+    let best = null;
+    for (const c of cardsIn(cells)) if (!best || Math.abs(cardValue(c)) > Math.abs(cardValue(best))) best = c;
+    if (best && cardValue(best) !== 0) { notes.push(`몰락: ${who}의 ${fmtNum(cardValue(best))} 카드가 0이 되었습니다.`); best.value = 0; best.effect = null; }
+  }
+  if (bossIs('equalizer')) {
+    const cs = cardsIn(cells);
+    if (cs.length) {
+      const avg = round2(cs.reduce((t, c) => t + cardValue(c), 0) / cs.length);
+      cs.forEach(c => { c.value = avg; if (c.effect === 'pos' || c.effect === 'neg') c.effect = null; });
+      notes.push(`평등주의자: ${who}의 숫자 카드가 모두 ${fmtNum(avg)}(으)로 바뀌었습니다.`);
+    }
+  }
+  if (bossIs('alchemist')) {
+    const nums = cells.map((c, i) => (c.kind === 'num' ? { i, v: cellValue(c) } : null)).filter(Boolean);
+    const vs = nums.map(n => n.v), hi = Math.max(...vs), lo = Math.min(...vs);
+    const his = nums.filter(n => n.v === hi), los = nums.filter(n => n.v === lo);
+    if (nums.length >= 2 && hi !== lo && his.length === 1 && los.length === 1) {
+      [cells[his[0].i], cells[los[0].i]] = [cells[los[0].i], cells[his[0].i]];
+      notes.push(`연금술사: ${who}의 ${fmtNum(hi)}와(과) ${fmtNum(lo)}의 자리가 바뀌었습니다.`);
+    }
+  }
+  return cells;
 }
 
 function endPlacement() {
   B.phase = 'result';
   B.turn = null;
-  let uc = B.userCells, ec = B.enemyCells;
-  if (bossIs('reverser')) { uc = [...uc].reverse(); ec = [...ec].reverse(); }
-  const u = evaluate(uc), e = evaluate(ec);
-  let uv = u.value, ev = e.value;
   const notes = [];
-  if (bossIs('taxman')) {
+  const u = evaluate(bossTransform(B.userCells, notes, '나'));
+  const e = evaluate(bossTransform(B.enemyCells, notes, B.enemy.name));
+  let uv = u.value, ev = e.value;
+  if (bossIs('taxman') && Number.isFinite(uv)) {
     const d = Math.floor(Math.abs(uv)) % 10;
     if (d) { uv = round2(uv - Math.sign(uv) * d); ev = round2(ev + d); notes.push(`세금징수인이 일의 자리 ${d}를 가져갔습니다.`); }
   }
   if (bossIs('negHater') && ev < 0) { ev = -ev; notes.push('음수혐오자가 자기 숫자에 절댓값을 씌웠습니다.'); }
   const T = B.target;
-  const ud = round2(Math.abs(uv - T)), ed = round2(Math.abs(ev - T));
-  let outcome = ud < ed ? 'win' : ud > ed ? 'lose' : 'tie';
-  if (bossIs('teacher') && !Number.isInteger(uv)) { outcome = 'lose'; notes.push('수학 선생: 정수가 아니므로 패배!'); }
+  const ud = Number.isFinite(uv) ? round2(Math.abs(uv - T)) : Infinity;
+  const ed = Number.isFinite(ev) ? round2(Math.abs(ev - T)) : Infinity;
+  let outcome;
+  if (ud === Infinity && ed === Infinity) { outcome = 'rematch'; notes.push('양쪽 모두 발산했습니다 → 재경기.'); }
+  else outcome = ud < ed ? 'win' : ud > ed ? 'lose' : 'tie';
+  if (outcome !== 'rematch' && bossIs('teacher') && !Number.isInteger(uv)) { outcome = 'lose'; notes.push('수학 선생: 정수가 아니므로 패배!'); }
   let dmg = 0;
   if (outcome === 'lose') {
     dmg = damageOf(uv, T);
     if (bossIs('punisher') && u.zeroInserted) { dmg *= 2; notes.push('징벌자: 0이 강제로 들어가 데미지 2배.'); }
     if (bossIs('heron') && u.negPower) { dmg *= 2; notes.push('헤론: 음수가 든 제곱이 있어 데미지 2배.'); }
+    if (u.diverged) notes.push('내 수식이 발산했습니다(0으로 나누기). 즉사!');
+    else if (dmg > dmgCap()) { notes.push(`클래식 모드: 피해 ${dmg} → 상한 ${dmgCap()}`); dmg = dmgCap(); }
+  }
+  if (bossIs('creditor')) {
+    const ops = u.tokens.filter(t => t.t === 'op').map(t => t.op);
+    let n = 0;
+    for (let k = 1; k < ops.length; k++) if (ops[k] === ops[k - 1]) n++;
+    if (n) { dmg += n; notes.push(`채권자: 같은 기호를 ${n}번 연달아 써서 체력 −${n}.`); }
   }
   if (u.zeroInserted) { S.enemyCellBonus++; notes.push('내 수식에 0이 강제로 들어갔습니다 → 이후 모든 적의 수식칸 +1.'); }
-  for (const r of u.remainders) notes.push(`내 나눗셈 나머지 ${fmtNum(r.rem)} → ${r.thrifty ? '+' : '−'}${Math.abs(r.ri)} (${r.thrifty ? '알뜰살뜰' : '흥청망청'})`);
+  for (const r of u.remainders) for (const f of r.fired) notes.push(`내 나눗셈 나머지 ${fmtNum(r.rem)} → ${f === 'thrifty' ? '+' : '−'}${Math.abs(r.ri)} (${EFFECTS[f].name})`);
+  const exact = outcome === 'win' && ud === 0;
+  if (exact) notes.push('목표 숫자를 정확히 맞혔습니다! 보상 네 가지를 모두 받습니다.');
+  if (outcome === 'tie') notes.push('무승부! 재경기 없이 보상 네 가지를 모두 받습니다.');
   S.hp = Math.max(0, S.hp - dmg);
-  B.result = { u, e, uv, ev, ud, ed, outcome, dmg, notes };
+  B.result = { u, e, uv, ev, ud, ed, outcome, dmg, notes, allRewards: exact || outcome === 'tie' };
 }
 
 /* ───────── 보상 ───────── */
+const REWARD_KEYS = ['cards', 'rest', 'symbol', 'think', 'remove'];
+const REWARD_INFO = {
+  cards: { name: '카드 선택', desc: R => `상대가 쓴 카드 중 ${R.isBoss ? 3 : 2}장을 덱에 추가` },
+  rest: { name: '휴식', desc: () => `체력 ${Math.round(S.maxHp * 0.1)} 회복` },
+  symbol: { name: '기호 선택', desc: () => '다음 그리드 테마의 기호 하나 획득' },
+  think: { name: '강화', desc: R => `카드 ${R.isBoss ? 2 : 1}장에 원하는 효과 부여` },
+  remove: { name: '제거', desc: R => `카드 ${R.isBoss ? 2 : 1}장 제거` },
+};
+
 function startReward() {
   const isBoss = S.enemyIdx === 2;
   const used = B.enemy.cards.filter(c => B.enemyUsed.has(c.id));
-  S.reward = { stage: 'pick', isBoss, options: used, need: Math.min(isBoss ? 3 : 2, used.length), picked: new Set(), count: 0, sel: null, symbolOpts: [] };
+  const R = { isBoss, used, chosen: new Set(), queue: [], stage: 'menu', picked: new Set(), count: 0, sel: null, symbolOpts: [], all: B.result.allRewards };
   if (isBoss && S.grid < 5) {
     S.pendingGrid = makeGrid(S.grid + 1);
     const ops = new Set(S.pendingGrid.flatMap(en => THEMES[en.theme].ops));
-    S.reward.symbolOpts = OP_ORDER.filter(o => ops.has(o) && !S.symbols.includes(o));
+    R.symbolOpts = OP_ORDER.filter(o => ops.has(o) && !S.symbols.includes(o));
   }
-  if (S.reward.need === 0) S.reward.stage = 'choice';
+  // 일반 적: 카드·휴식·강화·제거 / 보스: 카드·기호·강화·제거
+  R.offer = isBoss ? ['cards', 'symbol', 'think', 'remove'] : ['cards', 'rest', 'think', 'remove'];
+  S.reward = R;
   S.screen = 'reward';
+  if (R.all) { R.queue = R.offer.filter(rewardAvailable); nextReward(); }
+}
+
+function rewardAvailable(k) {
+  const R = S.reward;
+  if (k === 'cards') return R.used.length > 0 && S.deck.length < DECK_MAX;
+  if (k === 'symbol') return R.symbolOpts.length > 0;
+  if (k === 'remove') return S.deck.length > 1;
+  return true;
+}
+
+function nextReward() {
+  const R = S.reward;
+  const k = R.queue.shift();
+  if (!k) return advance();
+  R.count = 0; R.sel = null; R.picked = new Set();
+  if (k === 'rest') { S.hp = Math.min(S.maxHp, S.hp + Math.round(S.maxHp * 0.1)); return nextReward(); }
+  if (k === 'cards') R.need = Math.min(R.isBoss ? 3 : 2, R.used.length, DECK_MAX - S.deck.length);
+  if (k === 'cards' && R.need <= 0) return nextReward();
+  if (k === 'symbol' && !R.symbolOpts.length) return nextReward();
+  R.stage = k;
 }
 
 function advance() {
@@ -277,7 +381,7 @@ function cardChip(c, opts = {}) {
 
 function hpBar() {
   const pct = Math.round((S.hp / S.maxHp) * 100);
-  return `<div class="hp"><span>체력 ${S.hp}/${S.maxHp}</span><i style="width:${pct}%"></i></div>`;
+  return `<div class="hp"><span>체력 ${S.hp}/${S.maxHp} · ${MODES[S.mode].name}${S.mode === 'classic' ? ` (1회 피해 최대 ${dmgCap()})` : ''}</span><i style="width:${pct}%"></i></div>`;
 }
 
 function mapStrip() {
@@ -310,7 +414,7 @@ function renderGrid() {
 }
 
 function deckPanel() {
-  return `<section class="panel"><h3>내 덱 (${S.deck.length}장)</h3><div class="hand">${[...S.deck].sort((a, b) => a.value - b.value).map(c => cardChip(c)).join('')}</div>
+  return `<section class="panel"><h3>내 덱 (${S.deck.length}/${DECK_MAX}장)</h3><div class="hand">${[...S.deck].sort((a, b) => a.value - b.value).map(c => cardChip(c)).join('')}</div>
   <h3>기호</h3><div class="hand">${S.symbols.map(o => `<span class="sym static">${opLabel(o)}</span>`).join('')}</div></section>`;
 }
 
@@ -361,7 +465,7 @@ function renderBattle() {
   const showE = !(bossIs('fog') && B.phase !== 'result');
   const yourTurn = B.phase === 'place' && B.turn === 'user';
   const thiefLock = bossIs('thief') && B.phase === 'place' && opsOf('user').length === 0;
-  const status = B.phase !== 'place' ? '' : yourTurn ? '내 차례 — 카드를 고른 뒤 칸을 누르세요' : `${esc(en.name)} 생각 중…`;
+  const status = B.phase !== 'place' || B.turn === null ? '' : yourTurn ? '내 차례 — 카드를 고른 뒤 칸을 누르세요' : `${esc(en.name)} 생각 중…`;
 
   let bottom = '';
   if (B.phase === 'place' || B.phase === 'target' || B.phase === 'coin') {
@@ -372,18 +476,19 @@ function renderBattle() {
       <div class="hand">${hand.map(c => cardChip(c, { act: yourTurn && playable.has(c.id) ? 'selCard' : null, sel: B.sel?.id === c.id, dim: !playable.has(c.id) })).join('') || '<span class="muted">남은 숫자 없음</span>'}</div>
       <div class="hand">${S.symbols.map(o => `<button class="sym ${B.sel?.op === o ? 'sel' : ''}" data-act="selOp" data-op="${o}" ${yourTurn && !thiefLock ? '' : 'disabled'}>${opLabel(o)}</button>`).join('')}
       ${thiefLock ? '<span class="muted">도둑에게 기호를 빼앗김</span>' : ''}
-      <button class="pass" data-act="pass" ${yourTurn ? '' : 'disabled'}>패스</button></div>
+      <button class="pass" data-act="pass" ${yourTurn && canPass('user') ? '' : 'disabled'} title="패스는 4번째 차례부터">패스${canPass('user') ? '' : ' (4번째 차례부터)'}</button></div>
       ${B.sel && B.sel.type === 'card' && isFree(S.deck.find(c => c.id === B.sel.id)) ? '<p class="muted">자유배치 카드: 적의 칸에도 놓을 수 있습니다.</p>' : ''}
     </section>`;
   } else {
     const r = B.result;
-    const verdict = { win: '승리!', lose: `패배 — 체력 −${r.dmg}`, tie: '무승부 — 재경기' }[r.outcome];
+    const verdict = { win: r.ud === 0 ? '완벽한 승리!' : '승리!', lose: `패배 — 체력 −${r.dmg === Infinity ? '∞' : r.dmg}`, tie: '무승부!', rematch: '둘 다 발산 — 재경기' }[r.outcome];
+    const extra = r.outcome !== 'lose' && r.dmg ? ` (채권자 −${r.dmg})` : '';
     const next = S.hp <= 0 ? '<button class="go" data-act="restart">처음부터 다시</button>'
-      : r.outcome === 'tie' ? '<button class="go" data-act="rematch">재경기</button>'
+      : r.outcome === 'rematch' ? '<button class="go" data-act="rematch">재경기</button>'
       : S.grid === 5 && S.enemyIdx === 2 ? '<button class="go" data-act="treasure">보물방으로</button>'
       : '<button class="go" data-act="reward">보상 받기</button>';
     bottom = `<section class="panel result ${r.outcome}">
-      <h2>${verdict}</h2>
+      <h2>${verdict}${extra}</h2>
       <div class="cmp"><div><span>나</span><strong>${fmtNum(r.uv)}</strong><em>차이 ${fmtNum(r.ud)}</em><p class="expr">${exprLine(r.u.tokens)}</p></div>
       <div><span>${esc(en.name)}</span><strong>${fmtNum(r.ev)}</strong><em>차이 ${fmtNum(r.ed)}</em><p class="expr">${exprLine(r.e.tokens)}</p></div></div>
       ${r.notes.map(n => `<p class="note">${esc(n)}</p>`).join('')}
@@ -408,34 +513,42 @@ function renderBattle() {
 
 function renderReward() {
   const R = S.reward;
+  const n = R.isBoss ? 2 : 1;
   let body = '';
-  if (R.stage === 'pick') {
-    body = `<h2>카드 획득</h2><p class="muted">상대가 사용한 카드 중 ${R.need}장을 골라 덱에 넣으세요. (${R.picked.size}/${R.need})</p>
-      <div class="hand">${R.options.map(c => cardChip(c, { act: 'pickCard', sel: R.picked.has(c.id) })).join('')}</div>
+  if (R.stage === 'menu') {
+    const avail = R.offer.filter(rewardAvailable);
+    const need = Math.min(2, avail.length);
+    body = `<h2>보상 선택</h2><p class="muted">아래 네 가지 중 ${need}개를 고르세요. (${R.chosen.size}/${need})</p>
+      <div class="choices">${R.offer.map(k => `<button class="choice ${R.chosen.has(k) ? 'on' : ''}" data-act="toggleReward" data-k="${k}" ${rewardAvailable(k) && (R.chosen.has(k) || R.chosen.size < need) ? '' : 'disabled'}><b>${REWARD_INFO[k].name}</b><p class="muted">${REWARD_INFO[k].desc(R)}</p></button>`).join('')}</div>
+      <button class="go" data-act="confirmReward" ${R.chosen.size === need ? '' : 'disabled'}>확인</button>
+      ${R.isBoss ? `<p class="muted">다음 그리드로 넘어가면 체력이 ${Math.round(S.maxHp * 0.6)} 회복됩니다.</p>` : ''}`;
+  } else if (R.stage === 'cards') {
+    body = `<h2>카드 선택</h2><p class="muted">상대가 사용한 카드 중 ${R.need}장을 골라 덱에 넣으세요. (${R.picked.size}/${R.need}) · 덱 최대 ${DECK_MAX}장</p>
+      <div class="hand">${R.used.map(c => cardChip(c, { act: 'pickCard', sel: R.picked.has(c.id) })).join('')}</div>
       <button class="go" data-act="confirmPick" ${R.picked.size === R.need ? '' : 'disabled'}>확인</button>`;
-  } else if (R.stage === 'choice') {
-    const n = R.isBoss ? 2 : 1;
-    body = `<h2>보상 선택</h2><div class="choices">
-      ${R.isBoss ? (R.symbolOpts.length ? `<div class="choice"><b>기호 선택</b><p class="muted">다음 그리드 테마의 기호 하나를 얻습니다.</p><div class="row">${R.symbolOpts.map(o => `<button class="sym" data-act="takeSym" data-op="${o}">${opLabel(o)}</button>`).join('')}</div></div>` : '')
-        : `<button class="choice" data-act="rest"><b>휴식</b><p class="muted">체력 ${Math.round(S.maxHp * 0.1)} 회복</p></button>`}
-      <button class="choice" data-act="think"><b>사고</b><p class="muted">카드 ${n}장에 원하는 효과 부여</p></button>
-      <button class="choice" data-act="remove" ${S.deck.length > n ? '' : 'disabled'}><b>제거</b><p class="muted">카드 ${n}장 제거</p></button>
-    </div>${R.isBoss ? `<p class="muted">다음 그리드로 넘어가면 체력이 ${Math.round(S.maxHp * 0.6)} 회복됩니다.</p>` : ''}`;
+  } else if (R.stage === 'symbol') {
+    body = `<h2>기호 선택</h2><p class="muted">다음 그리드 테마의 기호 하나를 얻습니다.</p><div class="row">${R.symbolOpts.map(o => `<button class="sym" data-act="takeSym" data-op="${o}">${opLabel(o)}</button>`).join('')}</div>`;
   } else if (R.stage === 'think') {
     const c = S.deck.find(x => x.id === R.sel);
-    body = `<h2>사고 (${R.count + 1}/${R.isBoss ? 2 : 1})</h2><p class="muted">효과를 줄 카드를 고르세요. 이미 효과가 있으면 바뀝니다.</p>
+    body = `<h2>강화 (${R.count + 1}/${n})</h2><p class="muted">효과를 줄 카드를 고르세요. 이미 효과가 있으면 바뀝니다.</p>
       <div class="hand">${[...S.deck].sort((a, b) => a.value - b.value).map(x => cardChip(x, { act: 'thinkSel', sel: x.id === R.sel })).join('')}</div>
       ${c ? `<div class="fxlist">${Object.entries(EFFECTS).map(([k, v]) => `<button class="fxbtn" data-act="giveFx" data-fx="${k}"><b>${v.name}</b><span>${esc(v.desc)}</span></button>`).join('')}</div>` : ''}`;
   } else if (R.stage === 'remove') {
-    body = `<h2>제거 (${R.count + 1}/${R.isBoss ? 2 : 1})</h2><p class="muted">덱에서 뺄 카드를 누르세요.</p>
+    body = `<h2>제거 (${R.count + 1}/${n})</h2><p class="muted">덱에서 뺄 카드를 누르세요.</p>
       <div class="hand">${[...S.deck].sort((a, b) => a.value - b.value).map(x => cardChip(x, { act: 'removeCard' })).join('')}</div>`;
   }
-  return `${mapStrip()}${hpBar()}<section class="panel">${body}</section>${deckPanel()}`;
+  return `${mapStrip()}${hpBar()}<section class="panel">${R.all && R.stage !== 'menu' ? '<p class="note">완벽한 계산! 네 가지 보상을 모두 받습니다.</p>' : ''}${body}</section>${deckPanel()}`;
+}
+
+function renderTitle() {
+  return `<section class="panel"><h2>모드 선택</h2><p class="muted">시작 체력 30. 숫자 카드 3장과 기호 2개를 받고 출발합니다.</p>
+    <div class="choices">${Object.entries(MODES).map(([k, m]) => `<button class="choice" data-act="start" data-mode="${k}"><b>${m.name}</b><p class="muted">${m.desc}</p></button>`).join('')}</div></section>`;
 }
 
 function render() {
   let html = '';
-  if (S.screen === 'grid') html = hpBar() + renderGrid();
+  if (S.screen === 'title') html = renderTitle();
+  else if (S.screen === 'grid') html = hpBar() + renderGrid();
   else if (S.screen === 'battle') html = renderBattle();
   else if (S.screen === 'reward') html = renderReward();
   else if (S.screen === 'victory') html = `${mapStrip()}<section class="panel end"><div class="chest" aria-hidden="true"></div><h2>보물방 도착!</h2><p>남은 체력 ${S.hp}/${S.maxHp}, 덱 ${S.deck.length}장으로 던전을 돌파했습니다.</p><button class="go" data-act="restart">새 탐험</button></section>`;
@@ -456,20 +569,20 @@ const A = {
     if (!m) { toast = '그 칸에는 놓을 수 없어요'; return; }
     doMove('user', m);
   },
-  pass: () => { if (B.turn === 'user') pass('user'); },
+  pass: () => { if (B.turn === 'user' && canPass('user')) pass('user'); },
   rematch: () => startBattle(),
   reward: () => startReward(),
   treasure: () => { S.screen = 'victory'; },
-  restart: () => newRun(),
+  restart: () => newRun(S.mode),
+  start: d => { newRun(d.mode); S.screen = 'grid'; },
+  toggleReward: d => { const R = S.reward; if (R.chosen.has(d.k)) R.chosen.delete(d.k); else if (R.chosen.size < 2) R.chosen.add(d.k); },
+  confirmReward: () => { const R = S.reward; R.queue = R.offer.filter(k => R.chosen.has(k)); nextReward(); },
   pickCard: d => { const R = S.reward, id = +d.id; if (R.picked.has(id)) R.picked.delete(id); else if (R.picked.size < R.need) R.picked.add(id); },
-  confirmPick: () => { const R = S.reward; R.options.filter(c => R.picked.has(c.id)).forEach(c => S.deck.push(mkCard(c.value, c.effect))); R.stage = 'choice'; },
-  rest: () => { S.hp = Math.min(S.maxHp, S.hp + Math.round(S.maxHp * 0.1)); advance(); },
-  takeSym: d => { S.symbols = sortOps([...S.symbols, d.op]); advance(); },
-  think: () => { S.reward.stage = 'think'; S.reward.count = 0; S.reward.sel = null; },
+  confirmPick: () => { const R = S.reward; R.used.filter(c => R.picked.has(c.id)).forEach(c => S.deck.push(mkCard(c.value, c.effect))); nextReward(); },
+  takeSym: d => { S.symbols = sortOps([...S.symbols, d.op]); nextReward(); },
   thinkSel: d => { S.reward.sel = +d.id; },
-  giveFx: d => { const R = S.reward; S.deck.find(c => c.id === R.sel).effect = d.fx; R.sel = null; if (++R.count >= (R.isBoss ? 2 : 1)) advance(); },
-  remove: () => { S.reward.stage = 'remove'; S.reward.count = 0; },
-  removeCard: d => { const R = S.reward; S.deck = S.deck.filter(c => c.id !== +d.id); if (++R.count >= (R.isBoss ? 2 : 1) || S.deck.length <= 1) advance(); },
+  giveFx: d => { const R = S.reward; S.deck.find(c => c.id === R.sel).effect = d.fx; R.sel = null; if (++R.count >= (R.isBoss ? 2 : 1)) nextReward(); },
+  removeCard: d => { const R = S.reward; S.deck = S.deck.filter(c => c.id !== +d.id); if (++R.count >= (R.isBoss ? 2 : 1) || S.deck.length <= 1) nextReward(); },
 };
 
 function setTarget([a, b], op) {

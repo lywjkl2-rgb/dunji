@@ -83,6 +83,7 @@ button:disabled{cursor:not-allowed;opacity:.45}
 .note{font-size:14px;margin:6px 0;padding-left:10px;border-left:3px solid var(--fx)}.note.bad{border-color:var(--foe)}
 .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
 .choice{text-align:left;border:1px solid var(--line);border-radius:12px;padding:12px;background:transparent;min-height:44px}
+.choice.on{border:2px solid var(--glow);background:color-mix(in srgb,var(--glow) 14%,transparent)}
 .choice b{font:22px "Do Hyeon",sans-serif}.choice p{margin:4px 0}
 .fxlist{display:grid;gap:6px;margin-top:8px}
 .fxbtn{text-align:left;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:transparent;display:grid}

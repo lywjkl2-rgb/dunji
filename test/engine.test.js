@@ -62,9 +62,16 @@ test('연속 기호·끝 기호에는 0 삽입', () => {
   assert.equal(val(N(4), O('√'), O('+'), N(1)), 1);
 });
 
-test('0으로 나누기는 0', () => {
-  assert.equal(val(N(4), O('÷'), N(0)), 0);
-  assert.equal(val(N(4), O('÷'), N(0), O('+'), N(2)), 2);
+test('0으로 나누면 발산, 부정형은 0', () => {
+  let r = evaluate([N(4), O('÷'), N(0)]);
+  assert.equal(r.value, Infinity);
+  assert.equal(r.diverged, true);
+  assert.equal(val(N(-4), O('÷'), N(0)), -Infinity);
+  assert.equal(val(N(4), O('÷'), N(0), O('×'), N(0)), 0); // ∞ × 0
+  assert.equal(val(N(4), O('÷'), N(0), O('-'), N(4), O('÷'), N(0)), 0); // ∞ − ∞
+  assert.equal(val(N(0), O('^'), N(-1)), Infinity);
+  assert.equal(damageOf(Infinity, 3), Infinity);
+  assert.equal(evaluateTarget(7, '÷', 0), 0);
 });
 
 test('양수지향·음수지향', () => {
@@ -82,13 +89,15 @@ test('자유배치 합/차', () => {
   assert.equal(val(N(5), big), 513);
 });
 
-test('알뜰살뜰·흥청망청', () => {
-  assert.equal(val(N(7), O('÷'), N(2, 'thrifty')), 4); // 몫 3 + 나머지 1
-  assert.equal(val(N(7), O('÷'), N(2, 'spendy')), 2); // 몫 3 − 나머지 1
-  assert.equal(val(N(7), O('÷'), N(2), O('÷'), N(2, 'thrifty')), 2); // 3.5÷2 → 몫 1, 나머지 1.5→1
+test('알뜰살뜰·흥청망청: 나눗셈은 그대로, 나머지만 더하고 뺀다', () => {
+  assert.equal(val(N(7), O('÷'), N(2, 'thrifty')), 4.5); // 3.5 + 1
+  assert.equal(val(N(7), O('÷'), N(2, 'spendy')), 2.5); // 3.5 − 1
+  assert.equal(val(N(7), O('÷'), N(2), O('÷'), N(2, 'thrifty')), 2.75); // 1.75 + (3.5÷2의 나머지 1.5 → 1)
   assert.equal(val(N(7), O('÷'), N(2), O('÷'), N(2)), 1.75);
   assert.equal(val(N(8), O('÷'), N(2, 'thrifty')), 4); // 나머지 없음
-  assert.equal(val(N(7, 'thrifty'), O('÷'), N(2), O('+'), N(10)), 14);
+  assert.equal(val(N(7, 'thrifty'), O('÷'), N(2), O('+'), N(10)), 14.5);
+  assert.equal(val(N(7, 'thrifty'), O('÷'), N(2, 'spendy')), 3.5); // 왼쪽부터 +1, −1
+  assert.equal(val(N(7, 'thrifty'), O('÷'), N(2, 'thrifty')), 5.5); // 카드마다 한 번씩
 });
 
 test('목표 숫자', () => {
