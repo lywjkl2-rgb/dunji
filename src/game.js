@@ -188,8 +188,8 @@ function doMove(actor, m) {
     const fx = EFFECTS[m.card.effect].name;
     const owner = m.side === 'user' ? '내' : '적';
     let detail = '빈칸이라 평범한 숫자로 놓임';
-    if (overlay && m.card.effect === 'freeSum') detail = `${fmtNum(m.card.value)} + ${fmtNum(cellValue(before))} = ${fmtNum(cellValue(placed))}`;
-    else if (overlay && m.card.effect === 'freeDiff') detail = `${fmtNum(m.card.value)} − ${fmtNum(cellValue(before))} = ${fmtNum(cellValue(placed))}`;
+    if (overlay && m.card.effect === 'freeSum') detail = `${fmtNum(cellValue(before))} + ${fmtNum(m.card.value)} = ${fmtNum(cellValue(placed))}`;
+    else if (overlay && m.card.effect === 'freeDiff') detail = `${fmtNum(cellValue(before))} − ${fmtNum(m.card.value)} = ${fmtNum(cellValue(placed))}`;
     else if (overlay) detail = '효과 발동';
     const msg = `${who}: ${fx} 카드 ${fmtNum(m.card.value)} → ${owner} ${m.idx + 1}번 칸 (${detail})`;
     addLog(msg);

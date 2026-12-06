@@ -4,8 +4,8 @@ export const OPS = ['+', '-', '×', '÷', '^', '√'];
 
 export const EFFECTS = {
   fixed:    { short: '고정', name: '고정',        desc: '이 카드가 있는 칸에는 상대가 자유배치 카드를 놓을 수 없다.' },
-  freeSum:  { short: '합', name: '자유배치(합)', desc: '양쪽의 기호 없는 칸에 놓을 수 있다. 숫자 위에 놓으면 두 값을 더하고 그 칸의 효과를 덮어쓴다.' },
-  freeDiff: { short: '차', name: '자유배치(차)', desc: '양쪽의 기호 없는 칸에 놓을 수 있다. 숫자 위에 놓으면 (이 카드 − 기존 값)이 되고 그 칸의 효과를 덮어쓴다.' },
+  freeSum:  { short: '합', name: '자유배치(합)', desc: '양쪽의 기호 없는 칸에 놓을 수 있다. 숫자 위에 놓으면 (기존 값 + 이 카드)가 되고 그 칸의 효과를 덮어쓴다.' },
+  freeDiff: { short: '차', name: '자유배치(차)', desc: '양쪽의 기호 없는 칸에 놓을 수 있다. 숫자 위에 놓으면 (기존 값 − 이 카드)가 되고 그 칸의 효과를 덮어쓴다.' },
   erode:    { short: '침식', name: '자유배치(침식)', desc: '숫자 위에 놓으면 그 칸의 효과를 덮어쓴다. 이후 놓은 사람의 상대가 카드를 놓을 때마다 그 칸 숫자가 1 줄어든다.' },
   invert:   { short: '반전', name: '자유배치(반전)', desc: '숫자 위에 놓으면 그 칸의 효과를 덮어쓰고, 그 칸 숫자의 부호를 뒤집는다.' },
   mirror:   { short: '거울', name: '자유배치(거울)', desc: '숫자 위에 놓으면 그 칸의 효과를 덮어쓰고, 그 칸 양옆 칸의 카드를 서로 맞바꾼다.' },
@@ -61,8 +61,8 @@ export function cellValue(cell) {
   cell.cards.forEach(({ card, mode }, k) => {
     const top = k === n - 1;
     if (mode === 'base') v = top ? cardValue(card) : card.value; // 깔린 카드의 효과는 꺼진다
-    else if (mode === 'sum') v = v + card.value;
-    else if (mode === 'diff') v = card.value - v; // 자유배치(차) 카드 − 기존 값
+    else if (mode === 'sum') v = v + card.value; // 기존 값 + 자유배치(합) 카드
+    else if (mode === 'diff') v = v - card.value; // 기존 값 − 자유배치(차) 카드
     // mode 'effect': 숫자는 그대로
   });
   v += cell.adj || 0; // 침식으로 줄어든 값

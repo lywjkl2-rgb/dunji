@@ -33,6 +33,7 @@ test('제곱: 오른쪽부터, 바로 뒤 숫자(병합 포함)만 지수', () =
   assert.equal(val(N(2), O('^'), N(3), O('^'), N(2)), 512);
   assert.equal(val(N(2), O('^'), N(3), N(-4)), 4); // 음수 카드는 빼기처럼: 2^3 − 4
   assert.equal(val(N(2), O('^'), N(3), O('+'), N(1)), 9);
+  assert.equal(val(N(2), O('^'), N(1), N(-2)), 0); // 2^1 − 2 (지수는 카드 하나)
   const r = evaluate([N(-2), O('^'), N(2)]);
   assert.equal(r.value, 4);
   assert.equal(r.negPower, true);
@@ -46,6 +47,8 @@ test('루트: 앞 숫자는 지수, 음수는 허수→0', () => {
   assert.equal(val(N(3), O('×'), O('√'), N(-4)), 0);
   assert.equal(val(N(3), O('√'), N(-8)), -2);
   assert.equal(val(O('√'), O('√'), N(16)), 2);
+  assert.equal(val(O('√'), N(4), N(-2)), 0); // √4 − 2: 음수 카드는 루트 안에 안 들어감
+  assert.equal(val(N(3), O('√'), N(8), N(-1)), 1); // ³√8 − 1
   assert.equal(evaluate([N(2), O('+'), O('√'), N(4)]).zeroInserted, false);
 });
 
@@ -84,9 +87,9 @@ test('자유배치 합/차', () => {
   const sum = { kind: 'num', cards: [{ card: card(3), mode: 'base' }, { card: card(5, 'freeSum'), mode: 'sum' }] };
   const diff = { kind: 'num', cards: [{ card: card(3), mode: 'base' }, { card: card(5, 'freeDiff'), mode: 'diff' }] };
   assert.equal(val(sum), 8);
-  assert.equal(val(diff), 2);
-  // 차: (자유배치 카드) − (기존 숫자). 기존 9 위에 차 4 → 4 − 9 = −5
-  assert.equal(val({ kind: 'num', cards: [{ card: card(9), mode: 'base' }, { card: card(4, 'freeDiff'), mode: 'diff' }] }), -5);
+  assert.equal(val(diff), -2); // 기존 3 − 차 5
+  // 차: (기존 숫자) − (자유배치 카드). 기존 9 위에 차 4 → 9 − 4 = 5
+  assert.equal(val({ kind: 'num', cards: [{ card: card(9), mode: 'base' }, { card: card(4, 'freeDiff'), mode: 'diff' }] }), 5);
   // 빈칸에 놓인 합/차 카드는 평범한 숫자
   assert.equal(val(N(5), N(4, 'freeSum')), 54);
   const big = { kind: 'num', cards: [{ card: card(9), mode: 'base' }, { card: card(4, 'freeSum'), mode: 'sum' }] };
