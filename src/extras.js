@@ -39,7 +39,8 @@ const EFFECT_RULES = [
   '자유배치 카드는 양쪽 수식칸 중 기호가 없는 칸 어디든 놓을 수 있습니다. 숫자 위에 놓아야 효과가 발동하고, 빈칸에 놓으면 평범한 숫자입니다.',
   '카드가 겹치면 맨 위 카드의 효과만 발동합니다. 밑에 깔린 카드의 효과는 꺼집니다.',
   '고정 카드는 어떤 자유배치 효과도 받지 않습니다. 위에 덮을 수 없고 거울로 옮겨지지도 않습니다.',
-  '알뜰살뜰과 흥청망청은 나눗셈을 소수까지 그대로 한 뒤, 나머지의 정수 부분을 최종값에 더하거나 뺍니다(7 ÷ 2 흥청망청 = 3.5 − 1). 여러 장이면 왼쪽부터, 서로 상쇄됩니다.',
+  '자유배치(합)·(차)는 상대나 내 숫자 카드 위에 놓았을 때 (이 카드 + 기존 숫자), (이 카드 − 기존 숫자)로 숫자를 바꿉니다. 예: 기존 3 위에 차 5 → 5 − 3 = 2.',
+  '강화 보상에서는 효과 전체가 아니라 무작위 3가지 중 하나를 고릅니다.',
 ];
 
 export function renderGuide(tab, BOSSES) {
@@ -56,10 +57,10 @@ export function renderGuide(tab, BOSSES) {
 
 /* ───────── 계산기 ───────── */
 const CALC_CELLS = 8;
-const CALC_FX = { '': '효과 없음', pos: '양수지향', neg: '음수지향', thrifty: '알뜰살뜰', spendy: '흥청망청', invert: '반전(숫자 위에 덮기)' };
+const CALC_FX = { '': '효과 없음', pos: '양수지향', neg: '음수지향', invert: '반전(숫자 위에 덮기)' };
 const PRESETS = [
   ['3 √ 8', [3, '√', 8]],
-  ['7 ÷ 2 흥청망청', [7, '÷', [2, 'spendy']]],
+  ['5 ÷ 0 (발산)', [5, '÷', 0]],
   ['2 ^ − 3', [2, '^', '-', 3]],
   ['3 + × 4', [3, '+', '×', 4]],
   ['3 (−4)', [3, -4]],
@@ -98,7 +99,6 @@ export function renderCalc(c) {
   const lines = [];
   if (r.zeroCount) lines.push(`0이 ${r.zeroCount}번 강제로 들어갔습니다 → 실전이라면 이후 적 수식칸 +${r.zeroCount}`);
   if (r.imagRoots) lines.push(`허수를 만드는 루트 ${r.imagRoots}개 (0으로 계산) — 헤론 보스라면 2배 데미지를 ${r.imagRoots}번`);
-  for (const q of r.remainders) for (const f of q.fired) lines.push(`나머지 ${fmtNum(q.rem)} → ${f === 'thrifty' ? '+' : '−'}${Math.abs(q.ri)} (${EFFECTS[f].name})`);
   if (r.diverged) lines.push('0으로 나누기 → 발산! 실전이라면 즉사입니다.');
   if (open !== null && close !== null && !br) lines.push('여는 괄호는 닫는 괄호보다 앞에 있어야 합니다.');
   if (T !== null && Number.isFinite(T)) {

@@ -171,6 +171,7 @@ function applyMove(u, e, m, actor) {
 }
 
 function doMove(actor, m) {
+  const before = m.type === 'num' ? cellsOf(m.side)[m.idx] : null;
   const r = applyMove(B.userCells, B.enemyCells, m, actor);
   B.userCells = r.u; B.enemyCells = r.e;
   if (m.type === 'num') (actor === 'user' ? B.userUsed : B.enemyUsed).add(m.card.id);
@@ -183,7 +184,18 @@ function doMove(actor, m) {
   const where = m.side === actor ? '' : ' (상대 칸에 자유배치)';
   const placed = cellsOf(m.side)[m.idx];
   const overlay = m.type === 'num' && placed.cards.length > 1;
-  addLog(`${who}: ${what}${where}${overlay && m.card.effect ? ` — ${EFFECTS[m.card.effect].name} 발동` : ''}`);
+  if (m.type === 'num' && isFree(m.card)) {
+    const fx = EFFECTS[m.card.effect].name;
+    const owner = m.side === 'user' ? '내' : '적';
+    let detail = '빈칸이라 평범한 숫자로 놓임';
+    if (overlay && m.card.effect === 'freeSum') detail = `${fmtNum(m.card.value)} + ${fmtNum(cellValue(before))} = ${fmtNum(cellValue(placed))}`;
+    else if (overlay && m.card.effect === 'freeDiff') detail = `${fmtNum(m.card.value)} − ${fmtNum(cellValue(before))} = ${fmtNum(cellValue(placed))}`;
+    else if (overlay) detail = '효과 발동';
+    const msg = `${who}: ${fx} 카드 ${fmtNum(m.card.value)} → ${owner} ${m.idx + 1}번 칸 (${detail})`;
+    addLog(msg);
+    if (actor === 'enemy' && m.side === 'user') B.alert = msg;
+  } else addLog(`${who}: ${what}${where}`);
+  if (actor === 'user') B.alert = null;
   if (overlay && m.card.effect === 'mirror' && (m.idx === 0 || m.idx === cellsOf(m.side).length - 1 || fixedCell(m.side, m.idx - 1) || fixedCell(m.side, m.idx + 1))) {
     addLog('거울: 옆 칸이 고정이거나 끝 칸이라 아무 일도 일어나지 않았습니다.');
   }
@@ -225,6 +237,7 @@ function doMove(actor, m) {
 const canPass = actor => B.acts[actor] >= 3 || legalMoves(actor).length === 0;
 
 function pass(actor) {
+  if (actor === 'user') B.alert = null;
   B.acts[actor]++;
   B.passStreak++;
   B.sel = null;
@@ -350,7 +363,6 @@ function endPlacement() {
   }
   if (B.creditorPaid) notes.push(`채권자에게 이번 전투에서 체력 ${B.creditorPaid}을(를) 빼앗겼습니다.`);
   if (u.zeroCount) { S.enemyCellBonus += u.zeroCount; notes.push(`내 수식에 0이 ${u.zeroCount}번 강제로 들어갔습니다 → 이후 모든 적의 수식칸 +${u.zeroCount}.`); }
-  for (const r of u.remainders) for (const f of r.fired) notes.push(`내 나눗셈 나머지 ${fmtNum(r.rem)} → ${f === 'thrifty' ? '+' : '−'}${Math.abs(r.ri)} (${EFFECTS[f].name})`);
   // 목표 숫자를 정확히 맞혔을 때만(이기든 비기든) 보상 네 가지. 그냥 동점이면 재경기 1회, 또 동점이면 보상 두 가지
   const exact = (outcome === 'win' || outcome === 'tie') && ud === 0;
   if (exact) notes.push('목표 숫자를 정확히 맞혔습니다! 보상 네 가지를 모두 받습니다.');
@@ -406,6 +418,7 @@ function nextReward() {
   if (k === 'cards') R.need = Math.min(R.isBoss ? 3 : 2, R.used.length, DECK_MAX - S.deck.length);
   if (k === 'cards' && R.need <= 0) return nextReward();
   if (k === 'symbol' && !R.symbolOpts.length) return nextReward();
+  if (k === 'think') R.fxOpts = shuffle(EFFECT_KEYS).slice(0, 3);
   R.stage = k;
 }
 
@@ -425,10 +438,10 @@ function advance() {
 
 /* ───────── 화면 ───────── */
 function cardChip(c, opts = {}) {
-  const fx = c.effect ? EFFECTS[c.effect].name : '';
+  const fx = c.effect ? EFFECTS[c.effect].short : ''; // 짧은 이름: 카드 크기가 바뀌지 않게
   const cls = ['card', c.value < 0 ? 'neg' : '', c.effect ? 'fx' : '', opts.sel ? 'sel' : '', opts.dim ? 'dim' : ''].join(' ');
   const attrs = opts.act ? `data-act="${opts.act}" data-id="${c.id}"` : '';
-  return `<button class="${cls}" ${attrs} ${opts.act ? '' : 'tabindex="-1"'} title="${esc(fx ? EFFECTS[c.effect].desc : '')}"><b>${fmtNum(c.value)}</b>${fx ? `<small>${fx}</small>` : ''}</button>`;
+  return `<button class="${cls}" ${attrs} ${opts.act ? '' : 'tabindex="-1"'} title="${esc(fx ? EFFECTS[c.effect].desc : '')}"><b>${fmtNum(c.value).replace(/^\((.*)\)$/, '$1')}</b>${fx ? `<small>${fx}</small>` : ''}</button>`;
 }
 
 function hpBar() {
@@ -477,10 +490,10 @@ function cellHtml(cell, side, i) {
   if (fogged) { inner = '?'; cls += ' fog'; }
   else if (cell.kind === 'op') { inner = opLabel(cell.op); cls += ' op'; }
   else if (cell.kind === 'num') {
-    inner = fmtNum(cellValue(cell));
+    inner = fmtNum(cellValue(cell)).replace(/^\((.*)\)$/, '$1');
     cls += ' num';
     const fx = activeEffect(cell);
-    if (fx) inner += `<small>${EFFECTS[fx].name.replace('자유배치', '').replace(/[()]/g, '')}</small>`;
+    if (fx) inner += `<small>${EFFECTS[fx].short}</small>`;
     if (cell.cards.some(x => x.by !== side)) cls += ' sab';
     if (fx === 'fixed' || cell.locked) cls += ' fixed';
   }
@@ -570,6 +583,7 @@ function renderBattle() {
     ${top}
     <div class="rowlabel"><span>적 수식</span>${showE && B.phase === 'place' ? `<span class="muted">현재 ${fmtNum(ePrev.value)}</span>` : ''}</div>
     <div class="cells enemy">${cellsRow('enemy')}</div>
+    ${B.alert && B.phase === 'place' ? `<p class="alert" role="status">${esc(B.alert)}</p>` : ''}
     <div class="rowlabel"><span>내 수식</span>${B.phase === 'place' ? `<span class="muted">현재 ${fmtNum(uPrev.value)}${uPrev.zeroCount ? ` · 0 삽입 ${uPrev.zeroCount}번 주의` : ''}</span>` : ''}</div>
     <div class="cells mine">${cellsRow('user')}</div>
     ${B.log.length ? `<ul class="log">${B.log.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
@@ -596,9 +610,9 @@ function renderReward() {
     body = `<h2>기호 선택</h2><p class="muted">다음 그리드 테마의 기호 하나를 얻습니다.</p><div class="row">${R.symbolOpts.map(o => `<button class="sym" data-act="takeSym" data-op="${o}">${opLabel(o)}</button>`).join('')}</div>`;
   } else if (R.stage === 'think') {
     const c = S.deck.find(x => x.id === R.sel);
-    body = `<h2>강화 (${R.count + 1}/${n})</h2><p class="muted">효과를 줄 카드를 고르세요. 이미 효과가 있으면 바뀝니다.</p>
+    body = `<h2>강화 (${R.count + 1}/${n})</h2><p class="muted">효과를 줄 카드를 고르세요. 이미 효과가 있으면 바뀝니다. 효과는 무작위 3가지 중에서 고릅니다.</p>
       <div class="hand">${[...S.deck].sort((a, b) => a.value - b.value).map(x => cardChip(x, { act: 'thinkSel', sel: x.id === R.sel })).join('')}</div>
-      ${c ? `<div class="fxlist">${Object.entries(EFFECTS).map(([k, v]) => `<button class="fxbtn" data-act="giveFx" data-fx="${k}"><b>${v.name}</b><span>${esc(v.desc)}</span></button>`).join('')}</div>` : ''}`;
+      ${c ? `<p class="muted">이번에 고를 수 있는 효과 3가지</p><div class="fxlist">${R.fxOpts.map(k => [k, EFFECTS[k]]).map(([k, v]) => `<button class="fxbtn" data-act="giveFx" data-fx="${k}"><b>${v.name}</b><span>${esc(v.desc)}</span></button>`).join('')}</div>` : ''}`;
   } else if (R.stage === 'remove') {
     body = `<h2>제거 (${R.count + 1}/${n})</h2><p class="muted">덱에서 뺄 카드를 누르세요. 빼고 싶은 카드가 없으면 건너뛰어도 됩니다.</p>
       <div class="hand">${[...S.deck].sort((a, b) => a.value - b.value).map(x => cardChip(x, { act: 'removeCard' })).join('')}</div>
@@ -666,7 +680,13 @@ const A = {
   confirmPick: () => { const R = S.reward; R.used.filter(c => R.picked.has(c.id)).forEach(c => S.deck.push(mkCard(c.value, c.effect))); nextReward(); },
   takeSym: d => { S.symbols = sortOps([...S.symbols, d.op]); nextReward(); },
   thinkSel: d => { S.reward.sel = +d.id; },
-  giveFx: d => { const R = S.reward; S.deck.find(c => c.id === R.sel).effect = d.fx; R.sel = null; if (++R.count >= (R.isBoss ? 2 : 1)) nextReward(); },
+  giveFx: d => {
+    const R = S.reward;
+    if (!R.fxOpts.includes(d.fx)) return;
+    S.deck.find(c => c.id === R.sel).effect = d.fx;
+    R.sel = null;
+    if (++R.count >= (R.isBoss ? 2 : 1)) nextReward(); else R.fxOpts = shuffle(EFFECT_KEYS).slice(0, 3); // 다음 강화는 새로 3가지
+  },
   skipStage: () => nextReward(),
   removeCard: d => { const R = S.reward; S.deck = S.deck.filter(c => c.id !== +d.id); if (++R.count >= (R.isBoss ? 2 : 1) || S.deck.length <= 1) nextReward(); },
 };

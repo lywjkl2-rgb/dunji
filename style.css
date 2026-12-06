@@ -68,11 +68,11 @@ button:disabled{cursor:not-allowed;opacity:.45}
 .log{list-style:none;margin:12px 0 0;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--line) 35%,transparent);font-size:13px;max-height:120px;overflow:auto}
 .trayhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
 .hand{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
-.card{min-width:48px;min-height:56px;border-radius:10px;border:1px solid #0002;background:var(--bone);color:var(--boneink);display:grid;place-items:center;padding:4px 6px;box-shadow:0 2px 0 #0003}
+.card{width:56px;height:64px;flex:none;border-radius:10px;border:1px solid #0002;background:var(--bone);color:var(--boneink);display:grid;place-items:center;padding:4px 6px;box-shadow:0 2px 0 #0003}
 .card b{font:24px/1 "Do Hyeon",sans-serif}
-.card small{font-size:11px;color:var(--fx);font-weight:700;white-space:nowrap}
+.card small{font-size:11px;line-height:1;color:var(--fx);font-weight:700;white-space:nowrap}
 .card.neg b{color:#b2321f}
-.card.fx{border:2px solid var(--fx)}
+.card.fx{border:2px solid var(--fx)} /* 테두리가 두꺼워도 고정 크기라 카드 크기는 그대로 */
 .card.sel{transform:translateY(-4px);box-shadow:0 0 0 3px var(--glow)}
 .card.dim{opacity:.4}
 .sym{min-width:48px;min-height:48px;border-radius:24px;border:0;background:var(--glow);color:#fff;font:24px "Do Hyeon",sans-serif;display:inline-grid;place-items:center}
@@ -115,3 +115,4 @@ button:disabled{cursor:not-allowed;opacity:.45}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}
 .form label{display:grid;gap:4px;font-size:14px;font-weight:700}
 .form select,.form input{font:16px inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px}
+.alert{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--fx) 16%,transparent);border:2px solid var(--fx);font-size:15px;font-weight:700}

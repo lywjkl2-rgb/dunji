@@ -85,19 +85,12 @@ test('자유배치 합/차', () => {
   const diff = { kind: 'num', cards: [{ card: card(3), mode: 'base' }, { card: card(5, 'freeDiff'), mode: 'diff' }] };
   assert.equal(val(sum), 8);
   assert.equal(val(diff), 2);
+  // 차: (자유배치 카드) − (기존 숫자). 기존 9 위에 차 4 → 4 − 9 = −5
+  assert.equal(val({ kind: 'num', cards: [{ card: card(9), mode: 'base' }, { card: card(4, 'freeDiff'), mode: 'diff' }] }), -5);
+  // 빈칸에 놓인 합/차 카드는 평범한 숫자
+  assert.equal(val(N(5), N(4, 'freeSum')), 54);
   const big = { kind: 'num', cards: [{ card: card(9), mode: 'base' }, { card: card(4, 'freeSum'), mode: 'sum' }] };
   assert.equal(val(N(5), big), 513);
-});
-
-test('알뜰살뜰·흥청망청: 나눗셈은 그대로, 나머지만 더하고 뺀다', () => {
-  assert.equal(val(N(7), O('÷'), N(2, 'thrifty')), 4.5); // 3.5 + 1
-  assert.equal(val(N(7), O('÷'), N(2, 'spendy')), 2.5); // 3.5 − 1
-  assert.equal(val(N(7), O('÷'), N(2), O('÷'), N(2, 'thrifty')), 2.75); // 1.75 + (3.5÷2의 나머지 1.5 → 1)
-  assert.equal(val(N(7), O('÷'), N(2), O('÷'), N(2)), 1.75);
-  assert.equal(val(N(8), O('÷'), N(2, 'thrifty')), 4); // 나머지 없음
-  assert.equal(val(N(7, 'thrifty'), O('÷'), N(2), O('+'), N(10)), 14.5);
-  assert.equal(val(N(7, 'thrifty'), O('÷'), N(2, 'spendy')), 3.5); // 왼쪽부터 +1, −1
-  assert.equal(val(N(7, 'thrifty'), O('÷'), N(2, 'thrifty')), 5.5); // 카드마다 한 번씩
 });
 
 test('목표 숫자', () => {
@@ -118,8 +111,8 @@ const stack = (...entries) => ({ kind: 'num', cards: entries.map(([v, effect, mo
 test('특수효과 겹치기: 맨 위 카드 효과만 발동', () => {
   // 양수지향 −4 위에 자유배치(합) 2 → 밑의 양수지향 꺼짐: −4 + 2
   assert.equal(val(stack([-4, 'pos', 'base'], [2, 'freeSum', 'sum'])), -2);
-  // 알뜰살뜰 2 위에 반전 → 알뜰살뜰 꺼지고 −2
-  assert.equal(val(N(7), O('÷'), stack([2, 'thrifty', 'base'], [9, 'invert', 'effect'])), -3.5);
+  // 음수지향 2 위에 반전 → 음수지향 꺼지고 2의 부호만 뒤집혀 −2
+  assert.equal(val(N(7), O('÷'), stack([2, 'neg', 'base'], [9, 'invert', 'effect'])), -3.5);
   // 고정 위에 침식 → 고정 꺼짐
   assert.equal(activeEffect(stack([5, 'fixed', 'base'], [1, 'erode', 'effect'])), 'erode');
 });
@@ -127,7 +120,7 @@ test('특수효과 겹치기: 맨 위 카드 효과만 발동', () => {
 test('자유배치 카드를 빈칸에 놓으면 평범한 숫자', () => {
   assert.equal(val(N(6, 'invert')), 6);
   assert.equal(activeEffect(N(6, 'invert')), null);
-  assert.equal(activeEffect(N(6, 'thrifty')), 'thrifty');
+  assert.equal(activeEffect(N(6, 'pos')), 'pos');
 });
 
 test('효과만 주는 자유배치는 숫자를 바꾸지 않고, 침식 누적값 반영', () => {

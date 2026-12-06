@@ -3,17 +3,15 @@
 export const OPS = ['+', '-', '×', '÷', '^', '√'];
 
 export const EFFECTS = {
-  fixed:    { name: '고정',        desc: '이 카드가 있는 칸에는 상대가 자유배치 카드를 놓을 수 없다.' },
-  freeSum:  { name: '자유배치(합)', desc: '양쪽의 기호 없는 칸에 놓을 수 있다. 숫자 위에 놓으면 두 값을 더하고 그 칸의 효과를 덮어쓴다.' },
-  freeDiff: { name: '자유배치(차)', desc: '양쪽의 기호 없는 칸에 놓을 수 있다. 숫자 위에 놓으면 (이 카드 − 기존 값)이 되고 그 칸의 효과를 덮어쓴다.' },
-  erode:    { name: '자유배치(침식)', desc: '숫자 위에 놓으면 그 칸의 효과를 덮어쓴다. 이후 놓은 사람의 상대가 카드를 놓을 때마다 그 칸 숫자가 1 줄어든다.' },
-  invert:   { name: '자유배치(반전)', desc: '숫자 위에 놓으면 그 칸의 효과를 덮어쓰고, 그 칸 숫자의 부호를 뒤집는다.' },
-  mirror:   { name: '자유배치(거울)', desc: '숫자 위에 놓으면 그 칸의 효과를 덮어쓰고, 그 칸 양옆 칸의 카드를 서로 맞바꾼다.' },
-  seal:     { name: '자유배치(봉인)', desc: '숫자 위에 놓으면 그 칸의 효과를 덮어쓴다. 상대의 다음 차례 동안 그 칸 양옆 칸에는 카드를 놓을 수 없다.' },
-  pos:      { name: '양수지향',    desc: '계산할 때 이 카드에 절댓값을 씌운다.' },
-  neg:      { name: '음수지향',    desc: '계산할 때 이 카드를 −|값|으로 바꾼다.' },
-  thrifty:  { name: '알뜰살뜰',    desc: '이 카드가 낀 나눗셈에 나머지가 생기면, 나머지의 정수 부분을 최종값에 더한다.' },
-  spendy:   { name: '흥청망청',    desc: '이 카드가 낀 나눗셈에 나머지가 생기면, 나머지의 정수 부분을 최종값에서 뺀다.' },
+  fixed:    { short: '고정', name: '고정',        desc: '이 카드가 있는 칸에는 상대가 자유배치 카드를 놓을 수 없다.' },
+  freeSum:  { short: '합', name: '자유배치(합)', desc: '양쪽의 기호 없는 칸에 놓을 수 있다. 숫자 위에 놓으면 두 값을 더하고 그 칸의 효과를 덮어쓴다.' },
+  freeDiff: { short: '차', name: '자유배치(차)', desc: '양쪽의 기호 없는 칸에 놓을 수 있다. 숫자 위에 놓으면 (이 카드 − 기존 값)이 되고 그 칸의 효과를 덮어쓴다.' },
+  erode:    { short: '침식', name: '자유배치(침식)', desc: '숫자 위에 놓으면 그 칸의 효과를 덮어쓴다. 이후 놓은 사람의 상대가 카드를 놓을 때마다 그 칸 숫자가 1 줄어든다.' },
+  invert:   { short: '반전', name: '자유배치(반전)', desc: '숫자 위에 놓으면 그 칸의 효과를 덮어쓰고, 그 칸 숫자의 부호를 뒤집는다.' },
+  mirror:   { short: '거울', name: '자유배치(거울)', desc: '숫자 위에 놓으면 그 칸의 효과를 덮어쓰고, 그 칸 양옆 칸의 카드를 서로 맞바꾼다.' },
+  seal:     { short: '봉인', name: '자유배치(봉인)', desc: '숫자 위에 놓으면 그 칸의 효과를 덮어쓴다. 상대의 다음 차례 동안 그 칸 양옆 칸에는 카드를 놓을 수 없다.' },
+  pos:      { short: '양수', name: '양수지향',    desc: '계산할 때 이 카드에 절댓값을 씌운다.' },
+  neg:      { short: '음수', name: '음수지향',    desc: '계산할 때 이 카드를 −|값|으로 바꾼다.' },
 };
 
 // 자유배치 카드: 빈칸에 놓으면 평범한 숫자, 숫자 위에 놓아야 효과가 발동한다
@@ -93,8 +91,7 @@ function rawItems(cells, brackets) {
     if (!cell || cell.kind === 'empty') return; // 빈칸은 지운다
     if (cell.kind === 'op') raw.push({ t: 'op', op: cell.op });
     else {
-      const e = activeEffect(cell);
-      raw.push({ t: 'num', v: cellValue(cell), fx: e === 'thrifty' || e === 'spendy' ? [e] : [] });
+      raw.push({ t: 'num', v: cellValue(cell) });
     }
   });
   gap(cells.length);
@@ -108,7 +105,6 @@ function normalize(level) {
     const last = merged[merged.length - 1];
     if (tk.t === 'num' && last && last.t === 'num') {
       last.v = concat(last.v, tk.v);
-      last.fx = [...last.fx, ...tk.fx];
       last.disp = [...last.disp, ...tk.disp];
     } else merged.push({ ...tk });
   }
@@ -121,7 +117,7 @@ function normalize(level) {
   }
   const tokens = [];
   let zeroInserted = 0; // 0을 넣은 횟수
-  const zero = () => ({ t: 'num', v: 0, fx: [], disp: [{ t: 'num', v: 0, inserted: true }] });
+  const zero = () => ({ t: 'num', v: 0, disp: [{ t: 'num', v: 0, inserted: true }] });
   for (const tk of merged) {
     const prev = tokens[tokens.length - 1];
     // 루트는 앞에 기호가 있어도(또는 맨 앞이어도) 0을 넣지 않는다
@@ -143,9 +139,9 @@ function evalSeq(raw, meta) {
       const sub = evalSeq(raw.slice(i + 1, j - 1), meta);
       i = j - 1;
       if (sub.empty) continue; // 빈 괄호는 없는 것으로
-      level.push({ t: 'num', v: sub.v, fx: [], disp: [{ t: 'paren', p: '(' }, ...sub.disp, { t: 'paren', p: ')' }] });
+      level.push({ t: 'num', v: sub.v, disp: [{ t: 'paren', p: '(' }, ...sub.disp, { t: 'paren', p: ')' }] });
     } else if (it.t !== 'paren') {
-      level.push({ ...it, fx: it.fx || [], disp: [it.t === 'op' ? { t: 'op', op: it.op } : { t: 'num', v: it.v }] });
+      level.push({ ...it, disp: [it.t === 'op' ? { t: 'op', op: it.op } : { t: 'num', v: it.v }] });
     }
   }
   const { tokens, zeroInserted } = normalize(level);
@@ -170,10 +166,9 @@ export function power(a, b) {
   return Number.isNaN(r) ? 0 : clamp(r);
 }
 
-const orFx = (a, b) => [...a, ...b]; // 효과는 왼쪽→오른쪽 순서로 쌓는다
 
 // 우선순위: √ > ^ (오른쪽부터) > ×÷ (왼쪽부터) > +− (왼쪽부터)
-const newMeta = () => ({ negPower: false, imagRoots: 0, adj: 0, remainders: [], divByZero: false, zeroCount: 0 });
+const newMeta = () => ({ negPower: false, imagRoots: 0, divByZero: false, zeroCount: 0 });
 
 function parse(tokens, meta = newMeta()) {
   let i = 0;
@@ -189,13 +184,13 @@ function parse(tokens, meta = newMeta()) {
     const tk = tokens[i++];
     if (tk.t === 'op' && tk.op === '√') {
       const r = unary();
-      return { v: countImag(2, r.v), fx: r.fx };
+      return { v: countImag(2, r.v) };
     }
-    let node = { v: tk.v, fx: tk.fx || [] };
+    let node = { v: tk.v };
     if (isOp('√')) { // 숫자 뒤 루트: 그 숫자를 지수로 하는 거듭제곱근
       i++;
       const r = unary();
-      node = { v: countImag(node.v, r.v), fx: orFx(node.fx, r.fx) };
+      node = { v: countImag(node.v, r.v) };
     }
     return node;
   }
@@ -206,50 +201,19 @@ function parse(tokens, meta = newMeta()) {
       i++;
       const e = pow();
       if (base.v < 0 || e.v < 0) meta.negPower = true;
-      return { v: power(base.v, e.v), fx: orFx(base.fx, e.fx) };
+      return { v: power(base.v, e.v) };
     }
     return base;
   }
 
   function term() {
-    const first = pow();
-    let acc = first.v;
-    let lastFx = first.fx;
+    let acc = pow().v;
     while (isOp('×') || isOp('÷')) {
       const op = tokens[i++].op;
-      if (op === '×') {
-        const r = pow();
-        acc = clamp(acc * r.v);
-        lastFx = r.fx;
-        continue;
-      }
-      // 연속 나눗셈 묶음: 다 나눈 뒤 마지막 나머지에만 알뜰살뜰/흥청망청 적용
-      let fx = [...lastFx];
-      let prev, divisor, zero = false, cur = acc;
-      for (;;) {
-        const r = pow();
-        fx = orFx(fx, r.fx);
-        prev = cur;
-        divisor = r.v;
-        if (divisor === 0) { zero = true; cur = cur < 0 ? -Infinity : Infinity; } else cur = clamp(cur / divisor);
-        lastFx = r.fx;
-        if (!isOp('÷')) break;
-        i++;
-      }
-      if (zero) meta.divByZero = true;
-      // 나눗셈은 소수까지 그대로 하고, 나머지 확인용 나눗셈을 한 번 더 한다
-      if (!zero && Number.isFinite(prev) && fx.length) {
-        const ratio = prev / divisor;
-        const q = Math.trunc(ratio + Math.sign(ratio) * 1e-9);
-        const rem = prev - divisor * q;
-        if (Math.abs(rem) > 1e-9) {
-          const ri = Math.trunc(rem + Math.sign(rem) * 1e-9);
-          const fired = [];
-          for (const e of fx) { meta.adj += e === 'thrifty' ? ri : -ri; fired.push(e); }
-          meta.remainders.push({ dividend: prev, divisor, rem, ri, fired });
-        }
-      }
-      acc = clamp(cur);
+      const r = pow().v;
+      if (op === '×') acc = clamp(acc * r);
+      else if (r === 0) { meta.divByZero = true; acc = acc < 0 ? -Infinity : Infinity; } // 0으로 나누면 발산
+      else acc = clamp(acc / r);
     }
     return acc;
   }
@@ -271,9 +235,9 @@ function parse(tokens, meta = newMeta()) {
 export function evaluate(cells, brackets = null) {
   const meta = newMeta();
   const res = evalSeq(rawItems(cells, brackets), meta);
-  const total = clamp(res.v + meta.adj);
+  const total = clamp(res.v);
   const value = Number.isFinite(total) ? round2(total) : total;
-  return { value, diverged: !Number.isFinite(value), tokens: res.disp, zeroInserted: meta.zeroCount > 0, zeroCount: meta.zeroCount, negPower: meta.negPower, imagRoots: meta.imagRoots, adj: meta.adj, remainders: meta.remainders, divByZero: meta.divByZero };
+  return { value, diverged: !Number.isFinite(value), tokens: res.disp, zeroInserted: meta.zeroCount > 0, zeroCount: meta.zeroCount, negPower: meta.negPower, imagRoots: meta.imagRoots, divByZero: meta.divByZero };
 }
 
 export function evaluateTarget(a, op, b) {
