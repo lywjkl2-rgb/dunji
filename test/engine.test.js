@@ -31,7 +31,7 @@ test('숫자 이어붙이기', () => {
 
 test('제곱: 오른쪽부터, 바로 뒤 숫자(병합 포함)만 지수', () => {
   assert.equal(val(N(2), O('^'), N(3), O('^'), N(2)), 512);
-  assert.equal(val(N(2), O('^'), N(3), N(-4)), 0.5);
+  assert.equal(val(N(2), O('^'), N(3), N(-4)), 4); // 음수 카드는 빼기처럼: 2^3 − 4
   assert.equal(val(N(2), O('^'), N(3), O('+'), N(1)), 9);
   const r = evaluate([N(-2), O('^'), N(2)]);
   assert.equal(r.value, 4);
@@ -179,4 +179,14 @@ test('허수 루트 개수(헤론)와 ^+ 는 0 삽입', () => {
   const r = evaluate([N(2), O('^'), O('+'), N(3)]); // 2 ^ 0 + 3
   assert.equal(r.value, 4);
   assert.equal(r.zeroCount, 1);
+});
+
+test('숫자 뒤 음수 카드는 빼기 기호처럼(우선순위도 빼기)', () => {
+  assert.equal(val(N(6), O('×'), N(2), N(-2, 'neg'), N(0)), -8); // 6 × 2 − 20
+  assert.equal(val(N(6), O('×'), N(2), N(2, 'neg'), N(0)), -8); // 음수지향으로 음수가 된 카드도 같음
+  assert.equal(val(N(3), N(-4)), -1);
+  assert.equal(val(N(-4), N(3)), -43); // 맨 앞 음수는 그냥 음수, 뒤 숫자는 이어붙음
+  assert.equal(val(N(8), O('÷'), N(2), N(-1), N(0)), -6); // 8 ÷ 2 − 10
+  assert.equal(val(N(1), N(-2), N(-3)), -4); // 1 − 2 − 3
+  assert.equal(tokensToString(evaluate([N(6), O('×'), N(2), N(-2), N(0)]).tokens), '6 × 2 − 2 0');
 });

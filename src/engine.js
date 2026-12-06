@@ -103,7 +103,12 @@ function normalize(level) {
   const merged = [];
   for (const tk of level) {
     const last = merged[merged.length - 1];
-    if (tk.t === 'num' && last && last.t === 'num') {
+    if (tk.t === 'num' && last && last.t === 'num' && tk.v < 0) {
+      // 숫자 뒤에 음수 카드가 오면 빼기 기호처럼 동작한다(우선순위도 빼기와 같음): 6 × 2 (−2) 0 → 6 × 2 − 20
+      const plain = tk.disp.length === 1 && tk.disp[0].t === 'num';
+      merged.push({ t: 'op', op: '-', disp: plain ? [{ t: 'op', op: '-', implicit: true }] : [] });
+      merged.push({ ...tk, v: -tk.v, disp: plain ? [{ t: 'num', v: -tk.v }] : tk.disp });
+    } else if (tk.t === 'num' && last && last.t === 'num') {
       last.v = concat(last.v, tk.v);
       last.disp = [...last.disp, ...tk.disp];
     } else merged.push({ ...tk });
