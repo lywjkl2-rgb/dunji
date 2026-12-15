@@ -3,19 +3,20 @@
 export const OPS = ['+', '-', '×', '÷', '^', '√'];
 
 export const EFFECTS = {
-  fixed:    { short: '고정', name: '고정',        desc: '이 카드가 있는 칸에는 상대가 자유배치 카드를 놓을 수 없다.' },
-  freeSum:  { short: '합', name: '자유배치(합)', desc: '양쪽의 기호 없는 칸에 놓을 수 있다. 숫자 위에 놓으면 (기존 값 + 이 카드)가 되고 그 칸의 효과를 덮어쓴다.' },
-  freeDiff: { short: '차', name: '자유배치(차)', desc: '양쪽의 기호 없는 칸에 놓을 수 있다. 숫자 위에 놓으면 (기존 값 − 이 카드)가 되고 그 칸의 효과를 덮어쓴다.' },
-  erode:    { short: '침식', name: '자유배치(침식)', desc: '숫자 위에 놓으면 그 칸의 효과를 덮어쓴다. 이후 놓은 사람의 상대가 카드를 놓을 때마다 그 칸 숫자가 1 줄어든다.' },
+  fixed:    { short: '고정', name: '고정',        desc: '덮어쓰기와 거울 이동을 막고, 일반 적의 숫자 변화 및 보스의 계산 직전 칸 변형에서 제외된다.' },
+  replace:  { short: '교체', name: '자유배치(교체)', desc: '내 숫자 위에 놓으면 기존 카드와 효과를 제거하고 이 숫자로 교체한다.' },
+  freeSum:  { short: '합', name: '자유배치(합)', desc: '내 수식의 기호 없는 칸에 놓을 수 있다. 숫자 위에 놓으면 (기존 값 + 이 카드)가 되고 그 칸의 효과를 덮어쓴다.' },
+  freeDiff: { short: '차', name: '자유배치(차)', desc: '내 수식의 기호 없는 칸에 놓을 수 있다. 숫자 위에 놓으면 (기존 값 − 이 카드)가 되고 그 칸의 효과를 덮어쓴다.' },
+  erode:    { short: '침식', name: '자유배치(침식)', desc: '숫자 위에 놓으면 그 칸의 효과를 덮어쓴다. 놓은 라운드부터 매 라운드 종료 시 그 칸 숫자가 1 줄어든다.' },
   invert:   { short: '반전', name: '자유배치(반전)', desc: '숫자 위에 놓으면 그 칸의 효과를 덮어쓰고, 그 칸 숫자의 부호를 뒤집는다.' },
   mirror:   { short: '거울', name: '자유배치(거울)', desc: '숫자 위에 놓으면 그 칸의 효과를 덮어쓰고, 그 칸 양옆 칸의 카드를 서로 맞바꾼다.' },
-  seal:     { short: '봉인', name: '자유배치(봉인)', desc: '숫자 위에 놓으면 그 칸의 효과를 덮어쓴다. 상대의 다음 차례 동안 그 칸 양옆 칸에는 카드를 놓을 수 없다.' },
+  seal:     { short: '봉인', name: '자유배치(봉인)', desc: '숫자 위에 놓으면 그 칸의 효과를 덮어쓴다. 해당 칸을 일반 적의 숫자 증감에서 보호한다.' },
   pos:      { short: '양수', name: '양수지향',    desc: '계산할 때 이 카드에 절댓값을 씌운다.' },
   neg:      { short: '음수', name: '음수지향',    desc: '계산할 때 이 카드를 −|값|으로 바꾼다.' },
 };
 
 // 자유배치 카드: 빈칸에 놓으면 평범한 숫자, 숫자 위에 놓아야 효과가 발동한다
-export const FREE = new Set(['freeSum', 'freeDiff', 'erode', 'invert', 'mirror', 'seal']);
+export const FREE = new Set(['replace', 'freeSum', 'freeDiff', 'erode', 'invert', 'mirror', 'seal']);
 export const EFFECT_ONLY = new Set(['erode', 'invert', 'mirror', 'seal']); // 숫자는 그대로, 효과만 덮어씀
 export const isFree = c => FREE.has(c.effect);
 export const overlayMode = c => (c.effect === 'freeSum' ? 'sum' : c.effect === 'freeDiff' ? 'diff' : 'effect');

@@ -116,3 +116,27 @@ button:disabled{cursor:not-allowed;opacity:.45}
 .form label{display:grid;gap:4px;font-size:14px;font-weight:700}
 .form select,.form input{font:16px inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px}
 .alert{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--fx) 16%,transparent);border:2px solid var(--fx);font-size:15px;font-weight:700}
+
+/* 단말기와 라운드 예고 */
+.adjust{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.adjust button{display:grid;gap:3px;background:var(--bone);color:var(--boneink);border:1px solid var(--line);border-radius:12px;padding:10px 2px;font-size:14px}
+.adjust button:first-child,.adjust button:enabled:hover{background:var(--lcd);color:var(--lcdink)}
+.adjust b{font-size:21px}
+.intent{border-left:4px solid var(--foe);padding:7px 12px;background:color-mix(in srgb,var(--foe) 7%,transparent);font-size:14px;word-break:keep-all}
+.intent strong{color:var(--foe)}
+.pool{border-bottom:1px solid var(--line);padding-bottom:10px}
+.cell:disabled{opacity:1;cursor:default}
+.board .log{max-height:58px;overflow:auto}
+.board .term.sm{width:auto;min-width:44px;padding:0 6px}
+@media(max-width:600px){
+  .panel{padding:10px}
+  .pool .card{width:calc((100% - 24px)/5);height:48px}
+  .board .cell{flex:1 1 0;min-width:27px;max-width:50px;height:46px;font-size:18px}
+  .board .cells{gap:3px}
+  .board .cell small{font-size:9px}
+  .board .target{margin:6px 0;padding:7px 12px}
+  .rowlabel{margin-top:5px}
+  .tray .card{width:45px;height:50px}
+  .adjust{gap:5px}
+  .adjust button{padding:6px 0}
+}
